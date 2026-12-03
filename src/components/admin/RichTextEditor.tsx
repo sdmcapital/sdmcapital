@@ -1,6 +1,6 @@
 // Editor de texto rico del admin, sobre TipTap.
 //
-// Lo usan los paneles Blog y PaginasLegales. Vivía en AdminPage.tsx y esos
+// Lo usan los paneles Blog, Propiedades y PaginasLegales. Vivía en AdminPage.tsx y esos
 // paneles lo importaban de vuelta desde ahí, lo que creaba un ciclo de
 // imports; por eso se mueve a su propio módulo.
 //
@@ -8,8 +8,11 @@
 // así que no se exporta: viaja con el editor y no forma parte de su API.
 //
 // Ambos a nivel de módulo. Ver la nota en `layout.tsx`.
+//
+// QUIEN LO USE TIENE QUE DARLE UNA `key` POR REGISTRO: toma `value` solo al
+// montarse, y las subidas de imagen se dan por huérfanas cuando se desmonta.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, Image as ImageIcon, Link as LinkIcon, Link2Off, List, Loader2, Minus, Quote, Redo2, Undo2 } from 'lucide-react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -18,6 +21,7 @@ import { TextStyle } from '@tiptap/extension-text-style'
 import Color from '@tiptap/extension-color'
 import { Image } from '@tiptap/extension-image'
 import { subirImagen } from '@/lib/subirImagen'
+import { intentarSubida, avisarSubidasFallidas, avisarSubidaDescartada } from '@/components/admin/avisosSubida'
 
 function TBtn({ onClick, active, title, disabled, children }: {
   onClick: () => void; active?: boolean; title?: string; disabled?: boolean; children: React.ReactNode
@@ -41,6 +45,11 @@ export function RichTextEditor({ value, onChange }: { value: string; onChange: (
   const inputImagen = useRef<HTMLInputElement>(null)
   const [subiendo, setSubiendo] = useState(false)
   const [errorImagen, setErrorImagen] = useState<string | null>(null)
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => { montado.current = false }
+  }, [])
   const editor = useEditor({
     extensions: [
       // StarterKit 3.x ya trae link y underline. Registrarlos aparte los duplica
@@ -88,18 +97,19 @@ export function RichTextEditor({ value, onChange }: { value: string; onChange: (
     if (!archivo) return
     setSubiendo(true)
     setErrorImagen(null)
-    let mensaje: string | null = null
-    try {
-      const r = await subirImagen(archivo, 'blog', undefined, m => { mensaje = m })
-      // Se inserta la URL del original, no la de thumbs/.
-      if (r) editor.chain().focus().setImage({ src: r.url }).run()
-      else setErrorImagen(mensaje ?? 'No se pudo subir la imagen.')
-    } catch (err) {
-      setErrorImagen(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSubiendo(false)
-      input.value = ''   // permite volver a elegir el mismo archivo
+    const r = await intentarSubida(archivo, onError => subirImagen(archivo, 'blog', undefined, onError))
+    // Se cambió de registro, se cerró el formulario o se salió de la pestaña: no
+    // hay dónde insertar, y el aviso en el propio editor ya no se vería.
+    if (!montado.current) {
+      if (r.fallo === null) avisarSubidaDescartada(`La imagen «${archivo.name}» para el texto.`)
+      else avisarSubidasFallidas([r.fallo])
+      return
     }
+    setSubiendo(false)
+    input.value = ''   // permite volver a elegir el mismo archivo
+    // Se inserta la URL del original, no la de thumbs/.
+    if (r.fallo === null) editor.chain().focus().setImage({ src: r.url }).run()
+    else setErrorImagen(r.fallo)
   }
 
   const groups = [

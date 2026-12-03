@@ -1286,7 +1286,9 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
             <FieldGroup label="Descripción">
               <RichTextEditor
                 value={editing.descripcion || ''}
-                onChange={v => setEditing(p => ({ ...p, descripcion: v }))}
+                // El editor de una propiedad ya cerrada no puede escribir en la
+                // que se abrió después.
+                onChange={v => { if (formularioAbierto.current === destino) setEditing(p => ({ ...p, descripcion: v })) }}
               />
             </FieldGroup>
           </div>
