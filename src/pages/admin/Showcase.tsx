@@ -21,7 +21,7 @@
 // Todos los componentes van a nivel de módulo, nunca dentro de otro (ver
 // `components/admin/layout.tsx`).
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef, type SetStateAction } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, Layers, ExternalLink, Check, Pause } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { avisarError } from '@/lib/errores'
@@ -29,6 +29,7 @@ import { Sec, Full } from '@/components/admin/layout'
 import { Field, FieldGroup, Inp, Txa } from '@/components/admin/campos'
 import { SaveBtn, Guardado, Badge } from '@/components/admin/acciones'
 import { ImageUploader } from '@/components/admin/ImageUploader'
+import { avisarSubidaDescartada } from '@/components/admin/avisosSubida'
 import { thumbUrl } from '@/lib/imagenes'
 import { ICONOS, NOMBRES_ICONOS, Icono } from '@/components/showcase/iconos'
 import { BASE, ACENTO_POR_DEFECTO } from '@/components/showcase/tema'
@@ -47,6 +48,10 @@ interface Fila {
 }
 type CampoFila = 'img' | 'fotos' | 'titulo' | 'descripcion' | 'valor' | 'icono'
 type Listas = Record<string, Fila[]>
+// Admiten la forma actualizadora porque las subidas terminan tarde: tienen que
+// partir de la lista y la fila vigentes, no de las de cuando empezaron.
+type SetLista = (seccion: string, filas: SetStateAction<Fila[]>) => void
+type CambiosFila = Partial<Fila> | ((vigente: Fila) => Partial<Fila>)
 type Contenido = Record<string, string>
 
 interface PropOpcion { id: string; titulo: string | null; slug: string | null; activo: boolean | null; pais: string | null }
@@ -162,7 +167,7 @@ function SelectorIcono({ valor, onChange }: { valor: string; onChange: (v: strin
 /** Un ítem de una lista. El orden y el borrado los gobierna ListaEditor. */
 function FilaEditor({ def, fila, indice, total, onCambio, onSubir, onBajar, onQuitar }: {
   def: ListaDef; fila: Fila; indice: number; total: number
-  onCambio: (cambios: Partial<Fila>) => void; onSubir: () => void; onBajar: () => void; onQuitar: () => void
+  onCambio: (cambios: CambiosFila) => void; onSubir: () => void; onBajar: () => void; onQuitar: () => void
 }) {
   const rot = (c: CampoFila, porDefecto: string) => def.rotulos?.[c] ?? porDefecto
   return (
@@ -190,7 +195,7 @@ function FilaEditor({ def, fila, indice, total, onCambio, onSubir, onBajar, onQu
                 <BotonIcono titulo="Quitar foto" onClick={() => onCambio({ fotos: fila.fotos.filter((_, j) => j !== i) })}><Trash2 size={14} /></BotonIcono>
               </div>
             ))}
-            <ImageUploader folder="propiedades" onUploaded={url => onCambio({ fotos: [...fila.fotos, url] })} />
+            <ImageUploader folder="propiedades" onUploaded={url => onCambio(vigente => ({ fotos: [...vigente.fotos, url] }))} />
           </FieldGroup></Full>
         )}
         {def.campos.includes('valor') && (
@@ -220,7 +225,7 @@ function FilaEditor({ def, fila, indice, total, onCambio, onSubir, onBajar, onQu
 }
 
 /** Lista de ítems: agregar, ordenar y borrar, sin tope. */
-function ListaEditor({ def, filas, onChange }: { def: ListaDef; filas: Fila[]; onChange: (f: Fila[]) => void }) {
+function ListaEditor({ def, filas, onChange }: { def: ListaDef; filas: Fila[]; onChange: (f: SetStateAction<Fila[]>) => void }) {
   const mover = (i: number, d: -1 | 1) => {
     const j = i + d
     if (j < 0 || j >= filas.length) return
@@ -235,7 +240,7 @@ function ListaEditor({ def, filas, onChange }: { def: ListaDef; filas: Fila[]; o
         {def.ayuda && <div className="text-sdm-xs" style={{ color: 'var(--muted)', marginBottom: 10 }}>{def.ayuda}</div>}
         {filas.map((f, i) => (
           <FilaEditor key={f.id} def={def} fila={f} indice={i} total={filas.length}
-            onCambio={cambios => onChange(filas.map(x => (x.id === f.id ? { ...x, ...cambios } : x)))}
+            onCambio={cambios => onChange(vigentes => vigentes.map(x => (x.id === f.id ? { ...x, ...(typeof cambios === 'function' ? cambios(x) : cambios) } : x)))}
             onSubir={() => mover(i, -1)} onBajar={() => mover(i, 1)}
             onQuitar={() => { if (window.confirm(`¿Quitar este ítem (${def.itemRotulo} ${i + 1})? Se borra al guardar.`)) onChange(filas.filter(x => x.id !== f.id)) }} />
         ))}
@@ -250,7 +255,7 @@ function ListaEditor({ def, filas, onChange }: { def: ListaDef; filas: Fila[]; o
 }
 
 /** Sección de tarjetas con foto (construcciones, energía, producción). */
-function SeccionTarjetas({ id, nombre, c, set, listas, setLista }: { id: string; nombre: string; c: Contenido; set: (k: string, v: string) => void; listas: Listas; setLista: (s: string, f: Fila[]) => void }) {
+function SeccionTarjetas({ id, nombre, c, set, listas, setLista }: { id: string; nombre: string; c: Contenido; set: (k: string, v: string) => void; listas: Listas; setLista: SetLista }) {
   const def = LISTAS[id] as ListaDef
   return (
     <Sec title={<><Layers size={18} strokeWidth={1.75} />{nombre}</>}>
@@ -264,7 +269,7 @@ function SeccionTarjetas({ id, nombre, c, set, listas, setLista }: { id: string;
 
 /** Bloques de la ficha técnica: cada uno con título y filas clave → valor. */
 function EditorFicha({ c, set, listas, setLista, quitarClaves, setBloques }: {
-  c: Contenido; set: (k: string, v: string) => void; listas: Listas; setLista: (s: string, f: Fila[]) => void
+  c: Contenido; set: (k: string, v: string) => void; listas: Listas; setLista: SetLista
   quitarClaves: (claves: string[]) => void; setBloques: (slugs: string[]) => void
 }) {
   const [nuevo, setNuevo] = useState('')
@@ -437,6 +442,11 @@ export default function Showcase() {
   const [saved, setSaved] = useState(false)
   const [cambiandoActivo, setCambiandoActivo] = useState(false)
   const [avisoActivo, setAvisoActivo] = useState('')
+  // Propiedad cuyo contenido está en el formulario. Se escribe junto a `setSel`,
+  // no durante el render: una subida puede terminar entre una cosa y la otra.
+  const abierta = useRef('')
+  // Al salir de la pestaña tampoco queda formulario que reciba nada.
+  useEffect(() => () => { abierta.current = '' }, [])
 
   // Estable (solo usa setters): permite listarlo como dependencia del efecto de
   // montaje sin que se reejecute, y sin silenciar `exhaustive-deps`.
@@ -464,6 +474,7 @@ export default function Showcase() {
       (nuevasListas[r.seccion] ||= []).push(aFila(r));
       (ids[r.seccion] ||= []).push(r.id as string)
     }
+    abierta.current = id
     setSel(id); setC(nuevoC); setListas(nuevasListas)
     setOrig({ claves: Object.keys(nuevoC), ids })
     setSucio(false)
@@ -508,8 +519,20 @@ export default function Showcase() {
     setAvisoActivo(nuevo ? 'Propiedad activada: ya aparece en el catálogo.' : 'Propiedad desactivada: ya no aparece en el catálogo.')
   }
 
-  const set = (k: string, v: string) => { setC(prev => ({ ...prev, [k]: v })); setSucio(true) }
-  const setLista = (s: string, f: Fila[]) => { setListas(prev => ({ ...prev, [s]: f })); setSucio(true) }
+  // ── GUARDA DE IDENTIDAD DE LAS SUBIDAS ──────────────────────────────────────
+  //
+  // `set` y `setLista` se crean en cada render con la propiedad de ese render, y
+  // una subida llama a los que había cuando se eligió el archivo. Si al terminar
+  // la propiedad abierta es otra, no se escribe: sin esto la lista de la primera
+  // caía en la segunda, y al guardar sus filas se movían de una a otra.
+  const origen = propiedades.find(p => p.id === sel)?.titulo ?? 'la propiedad anterior'
+  const escribir = (cambio: () => void) => {
+    if (abierta.current !== sel) { avisarSubidaDescartada('La imagen que se estaba subiendo.', origen); return }
+    cambio()
+    setSucio(true)
+  }
+  const set = (k: string, v: string) => escribir(() => setC(prev => ({ ...prev, [k]: v })))
+  const setLista: SetLista = (s, f) => escribir(() => setListas(prev => ({ ...prev, [s]: typeof f === 'function' ? f(prev[s] ?? []) : f })))
   const quitarClaves = (claves: string[]) => { setC(prev => { const n = { ...prev }; for (const k of claves) delete n[k]; return n }); setSucio(true) }
   const setBloques = (slugs: string[]) => set('ficha_bloques', slugs.join(','))
 

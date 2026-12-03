@@ -8,21 +8,29 @@
 // blanca `PREFIJOS` de `functions/api/subir.js`, o el endpoint rechaza la
 // subida.
 //
+// `onUploaded` es el del render en que se eligió el archivo, no el vigente al
+// terminar. Quien reutilice el formulario para varios registros tiene que
+// comprobar ahí que el registro abierto sigue siendo el mismo.
+//
 // A nivel de módulo. Ver la nota en `layout.tsx`.
 
 import { useState } from 'react'
 import { subirImagen } from '@/lib/subirImagen'
+import { intentarSubida, avisarSubidasFallidas } from '@/components/admin/avisosSubida'
 import { thumbUrl } from '@/lib/imagenes'
 
 export function ImageUploader({ currentUrl, onUploaded, folder = 'general' }: { currentUrl?: string; onUploaded: (url: string) => void; folder?: string }) {
   const [uploading, setUploading] = useState(false)
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
+    const input = e.target
+    const file = input.files?.[0]
     if (!file) return
     setUploading(true)
-    const r = await subirImagen(file, folder)
-    if (r) onUploaded(r.url)
+    const r = await intentarSubida(file, onError => subirImagen(file, folder, undefined, onError))
     setUploading(false)
+    input.value = ''   // permite volver a elegir el mismo archivo
+    if (r.fallo === null) onUploaded(r.url)
+    else avisarSubidasFallidas([r.fallo])
   }
   return (
     <div className="flex items-center gap-4">

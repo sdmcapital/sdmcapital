@@ -9113,3 +9113,46 @@ esta fecha.**
 - La dirección escrita a mano sin elegir sugerencia no se guarda (`MapPicker`); la fecha de entrega vacía muestra «2026».
 - **Revisar en producción** las propiedades, miembros y asociados editados varias veces sin recargar: pueden haber
   quedado con valores revertidos.
+
+### 2026-12-03 (2) — Admin: una subida que terminaba tarde caía en otra propiedad
+
+**La entrada (1) ya está en producción** (deploy `e73b0b2b`, commit `1b56c8f`; sitemap commiteado en `33d1133`).
+Esta cierra su primer abierto, el de las subidas.
+
+**Causa:** las subidas escribían al terminar sobre el formulario que hubiera en ese momento, y varias armaban el array
+con el estado de cuando empezaron. En Propiedades el archivo de A aparecía en B; cancelar o guardar con una subida en
+curso reabría un formulario «Nueva propiedad» con las fotos. **En Showcase era destructivo:** la lista de A reemplazaba
+a la de B y, al guardar, filas de A pasaban a B y las de B se borraban.
+
+**Arreglo, dos partes que hacen falta las dos:**
+- **Actualizaciones funcionales:** al terminar se parte del estado vigente (fotos, dossiers, filas del showcase). Ya no
+  se revierte lo editado mientras subía.
+- **Guarda de identidad por id:** el destino se fija al elegir el archivo y se compara con lo abierto al terminar. En
+  Propiedades una nueva, sin id, se distingue por su número de apertura. En Showcase la guarda está en `set` y
+  `setLista`.
+- **Quinto punto:** `CampoFoto` (los campos de foto sueltos del showcase) tenía el mismo cruce.
+- **Aviso de subidas fallidas** con nombre y motivo (`components/admin/avisosSubida.ts`). Está en `ImageUploader`, así
+  que lo ven todos los paneles que lo usan. `subirArchivo` ganó un `onError` opcional.
+
+**Decisión sobre el archivo que llega tarde (aprobada):** no se agrega a ningún formulario, **queda huérfano en R2** y
+sale un aviso. Asociarlo a la propiedad original sería escribir sin que nadie pulse «Guardar»; no hay endpoint para
+borrarlo, y quitar una foto desde el formulario tampoco borra el objeto. A → B → A antes de que termine sí lo agrega a A.
+
+**`ImageUploader`:** `onUploaded` es el del render en que se eligió el archivo. Un panel que reutilice el formulario para
+varios registros tiene que comprobar ahí que el registro sigue siendo el mismo.
+
+**Verificado** con Supabase y `/api/subir` simulados en Chromium y WebKit (25 de 25; antes pasaban 5), la batería de la
+entrada (1) (71 de 71), lint, typecheck, `vite build`, y validación visual en la preview
+`preview-subidas.sdmcapitalpage.pages.dev`. **Commiteado, sin desplegar a producción a esta fecha.**
+
+**Cloudflare — cambio de configuración:** el entorno **Preview** de `sdmcapitalpage` no tenía bindings y `/api/subir`
+respondía 500. Se agregó por API `IMAGENES → sdm-imagenes`; Production no se tocó. Vale para todas las previews, que
+**usan la base y el bucket de producción**: «Guardar» en una preview cambia el sitio en vivo.
+
+**Abiertos:**
+- **Equipo y Asociados tienen el mismo cruce** (reproducido); Blog usa el mismo patrón (visto solo en el código).
+- La imagen insertada en la descripción no cruza de propiedad, pero se pierde sin aviso.
+- **Revisar en producción los showcases:** si alguien cambió de propiedad con una subida en curso y guardó, puede haber
+  filas movidas o borradas.
+- Siguen los otros tres abiertos de la entrada (1): pausar con el formulario abierto, dirección de `MapPicker` y fecha de
+  entrega, y revisar registros que pudieron quedar revertidos.
