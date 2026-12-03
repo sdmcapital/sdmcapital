@@ -24,6 +24,9 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
   const markerRef = useRef<google.maps.Marker | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
+  // Dónde va el mapa. `null` = todavía no se sabe, o Google no devolvió nada, y
+  // en ese caso no se dibuja: un pin en el centro de Santiago sería un dato falso.
+  const [centro, setCentro] = useState<{ lat: number; lng: number; zoom: number } | null>(null)
 
   // Load Google Maps script
   useEffect(() => {
@@ -42,15 +45,31 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
     document.head.appendChild(script)
   }, [])
 
+  // Ubicar: las coordenadas guardadas o, sin ellas, lo que Google diga de la dirección
+  useEffect(() => {
+    setCentro(null)
+    if (lat != null && lng != null) { setCentro({ lat, lng, zoom: 15 }); return }
+    if (!loaded) return
+    let vigente = true
+    // El país sale de la propiedad: «Chile» fijo mandaba «La Colmena, Paraguarí» al Maule.
+    const searchAddress = address || `${comuna}, ${region}, ${pais || 'Chile'}`
+    new window.google.maps.Geocoder().geocode({ address: searchAddress }, (results, status) => {
+      if (!vigente || status !== 'OK' || !results?.[0]) return
+      const pos = results[0].geometry.location
+      setCentro({ lat: pos.lat(), lng: pos.lng(), zoom: address ? 15 : 12 })
+    })?.catch(() => { /* sin resultado no hay mapa */ })
+    return () => { vigente = false }
+  }, [loaded, lat, lng, address, comuna, region, pais])
+
   // Initialize map
   useEffect(() => {
-    if (!loaded || !mapRef.current) return
+    if (!loaded || !centro || !mapRef.current) return
 
-    const defaultCenter = { lat: lat || -33.4489, lng: lng || -70.6693 }
+    const center = { lat: centro.lat, lng: centro.lng }
 
     const map = new window.google.maps.Map(mapRef.current, {
-      zoom: lat ? 15 : 12,
-      center: defaultCenter,
+      zoom: centro.zoom,
+      center,
       mapTypeControl: false,
       streetViewControl: false,
       fullscreenControl: true,
@@ -61,10 +80,9 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
     })
     mapInstance.current = map
 
-    // Add draggable marker
-    const marker = new window.google.maps.Marker({
+    markerRef.current = new window.google.maps.Marker({
       map,
-      position: defaultCenter,
+      position: center,
       draggable: false,
       icon: {
         path: window.google.maps.SymbolPath.CIRCLE,
@@ -75,12 +93,11 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
         strokeWeight: 2,
       },
     })
-    markerRef.current = marker
 
     // Add circle for approximate area
-    const circle = new window.google.maps.Circle({
+    new window.google.maps.Circle({
       map,
-      center: defaultCenter,
+      center,
       radius: 300,
       fillColor: '#3DAA6E',
       fillOpacity: 0.08,
@@ -88,28 +105,12 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
       strokeOpacity: 0.3,
       strokeWeight: 1,
     })
+  }, [loaded, centro])
 
-    // If no coords, geocode the address
-    if (!lat && !lng) {
-      // El país sale de la propiedad: «Chile» fijo mandaba «La Colmena, Paraguarí» al Maule.
-      const searchAddress = address || `${comuna}, ${region}, ${pais || 'Chile'}`
-      const geocoder = new window.google.maps.Geocoder()
-      geocoder.geocode({ address: searchAddress }, (results, status) => {
-        if (status === 'OK' && results && results[0]) {
-          const pos = results[0].geometry.location
-          map.setCenter(pos)
-          map.setZoom(address ? 15 : 12)
-          marker.setPosition(pos)
-          circle.setCenter(pos)
-        }
-      })
-    }
-  }, [loaded, lat, lng, address, comuna, region, pais])
-
-  if (error) return null
+  if (error || !loaded || !centro) return null
 
   return (
-    <div>
+    <div className="px-8 lg:px-12 py-10 border-t border-[var(--border)]">
       <div className="text-sdm-xs tracking-sdm-wide" style={{ textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 12 }}>
         Ubicación aproximada
       </div>
