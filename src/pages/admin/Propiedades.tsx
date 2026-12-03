@@ -37,6 +37,7 @@ import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/accion
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
 import type { Dispatch, SetStateAction } from 'react'
 import { useDragSort, usePointerSort } from '@/components/admin/useDragSort'
+import { intentarSubida, avisarSubidasFallidas, avisarSubidaDescartada } from '@/components/admin/avisosSubida'
 import { claveOg } from '@/lib/og-propiedades.js'
 
 // ─── PROYECTOS NUEVOS — opciones ───────────────────────────────────────────────
@@ -77,21 +78,33 @@ const SUBSIDIO_OPTIONS = [
 ]
 
 // ─── DOSSIER UPLOADER ────────────────────────────────────────────────────────
-function DossierUploader({ items, onChanged }: { items: DossierItem[]; onChanged: (items: DossierItem[]) => void }) {
+function DossierUploader({ items, onChanged, onSubidos }: {
+  items: DossierItem[]
+  onChanged: (items: DossierItem[]) => void
+  // Aparte de `onChanged` a propósito: una subida termina tarde, y `items` ya
+  // puede ser viejo o de otra propiedad. Acá se entrega solo lo nuevo y el padre
+  // lo suma a la lista vigente.
+  onSubidos: (nuevos: DossierItem[], nombres: string[]) => void
+}) {
   const [uploading, setUploading] = useState(false)
 
   const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files
-    if (!files?.length) return
+    const input = e.target
+    const files = Array.from(input.files ?? [])
+    if (!files.length) return
     setUploading(true)
-    const newItems: DossierItem[] = []
-    for (const file of Array.from(files)) {
-      const r = await subirArchivo(file, 'dossiers')
-      if (r) newItems.push({ url: r.url })
+    const nuevos: DossierItem[] = []
+    const nombres: string[] = []
+    const fallos: string[] = []
+    for (const file of files) {
+      const r = await intentarSubida(file, onError => subirArchivo(file, 'dossiers', onError))
+      if (r.fallo === null) { nuevos.push({ url: r.url }); nombres.push(file.name) }
+      else fallos.push(r.fallo)
     }
-    onChanged([...items, ...newItems])
     setUploading(false)
-    e.target.value = ''
+    input.value = ''
+    if (nuevos.length) onSubidos(nuevos, nombres)
+    avisarSubidasFallidas(fallos)
   }
 
   const remove = (url: string) => {
@@ -258,11 +271,13 @@ const MAX_FOTOS = 20
 
 // ─── PROP IMAGE MANAGER ───────────────────────────────────────────────────────
 function PropImageManager({
-  imagenes, imagenPrincipal, onChange,
+  imagenes, imagenPrincipal, onChange, onSubidas,
 }: {
   imagenes: string[]
   imagenPrincipal: string
   onChange: (imagenes: string[], principal: string) => void
+  // Solo las fotos nuevas: ver la nota de `onSubidos` en `DossierUploader`.
+  onSubidas: (urls: string[], nombres: string[]) => void
 }) {
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress]   = useState('')
@@ -312,17 +327,20 @@ const upload = async (files: FileList) => {
 
     setUploading(true)
     const newUrls: string[] = []
+    const nombres: string[] = []
+    const fallos: string[] = []
     const list = elegidas.slice(0, cupo)
     for (let idx = 0; idx < list.length; idx++) {
       const file = list[idx]
       setProgress(`Subiendo ${idx + 1}/${list.length}…`)
-      const r = await subirImagen(file, 'propiedades')
-      if (r) newUrls.push(r.url)
+      const r = await intentarSubida(file, onError => subirImagen(file, 'propiedades', undefined, onError))
+      if (r.fallo === null) { newUrls.push(r.url); nombres.push(file.name) }
+      else fallos.push(r.fallo)
     }
-    const next = [...imagenes, ...newUrls]
-    onChange(next, imagenPrincipal || next[0] || '')
     setUploading(false)
     setProgress('')
+    if (newUrls.length) onSubidas(newUrls, nombres)
+    avisarSubidasFallidas(fallos)
   }
 
   const remove = (i: number) => {
@@ -414,7 +432,12 @@ const upload = async (files: FileList) => {
         <label className="text-sdm-xs tracking-sdm-wide" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: uploading ? 'var(--muted)' : 'var(--navy-dark)', color: '#fff', padding: '9px 20px', borderRadius: 2, cursor: uploading ? 'not-allowed' : 'pointer', fontWeight: 600, textTransform: 'uppercase' }}>
           {uploading ? (progress || 'Procesando…') : `+ Agregar fotos (${imagenes.length}/${MAX_FOTOS})`}
           <input type="file" accept="image/*" multiple style={{ display: 'none' }} disabled={uploading}
-            onChange={e => { if (e.target.files?.length) upload(e.target.files) }} />
+            onChange={e => {
+              // `upload` copia la lista antes de su primer `await`, así que se
+              // puede vaciar el selector: permite reintentar el mismo archivo.
+              if (e.target.files?.length) void upload(e.target.files)
+              e.target.value = ''
+            }} />
         </label>
       )}
       <p className="text-sdm-sm" style={{ color: 'var(--muted)', marginTop: 8, lineHeight: 1.6 }}>
@@ -430,6 +453,11 @@ const upload = async (files: FileList) => {
 // formulario abierto, o un `destacada` puesto desde otro lado. `updated_at` la
 // pone la base sola.
 const FUERA_DEL_UPDATE = ['orden', 'destacada', 'internacional', 'created_at', 'updated_at'] as const
+
+// Identidad del formulario abierto, para saber si una subida que termina todavía
+// tiene dónde ir. Una propiedad nueva no tiene id: la distingue su apertura, o
+// el archivo elegido en una acabaría en la siguiente.
+const identidadDe = (p: Partial<Propiedad>, apertura: number) => p.id ?? `nueva-${apertura}`
 
 // ─── PROPIEDADES ──────────────────────────────────────────────────────────────
 // ─── Ver la ficha publicada ───────────────────────────────────────────────────
@@ -644,6 +672,13 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   // antes de abrir: si mientras tanto se pidió otra propiedad, o se canceló, la
   // respuesta atrasada se descarta.
   const turnoApertura             = useRef(0)
+  // `identidadDe` del formulario abierto, o null si no hay ninguno. Se escribe en
+  // el mismo acto que `setEditing` y no durante el render: una subida puede
+  // terminar entre una cosa y la otra.
+  const formularioAbierto         = useRef<string | null>(null)
+  const aperturas                 = useRef(0)
+  // Al salir de la pestaña tampoco queda formulario que reciba nada.
+  useEffect(() => () => { formularioAbierto.current = null }, [])
   const [saving, setSaving]       = useState(false)
   // UN SOLO ESTADO PARA LAS DOS MITADES DEL ORDEN, y no dos `useState`.
   //
@@ -781,13 +816,20 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   }
 
   const abrirFormulario = (borrador: Partial<Propiedad>) => {
-    setApertura(n => n + 1)
+    const n = ++aperturas.current
+    formularioAbierto.current = identidadDe(borrador, n)
+    setApertura(n)
     setEditing(borrador)
+  }
+
+  const soltarFormulario = () => {
+    formularioAbierto.current = null
+    setEditing(null)
   }
 
   const cerrarFormulario = () => {
     turnoApertura.current += 1
-    setEditing(null)
+    soltarFormulario()
   }
 
   // El formulario se abre con la fila LEÍDA AHORA de la base, no con la de la
@@ -870,8 +912,40 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     }
 
     setGuardadaOk(true)
-    setEditing(null)
+    soltarFormulario()
     load()
+  }
+
+  // ── GUARDA DE IDENTIDAD DE LAS SUBIDAS ──────────────────────────────────────
+  //
+  // Una subida llama a los callbacks del render en que se eligió el archivo, así
+  // que `destino` es la propiedad de ENTONCES y `formularioAbierto` la de ahora.
+  // Si difieren no se escribe nada: el archivo queda huérfano en R2 y se avisa.
+  // Si coinciden, `cambio` recibe el borrador vigente, no el de cuando empezó.
+  const destino = editing ? identidadDe(editing, apertura) : null
+  const origen = editing?.titulo?.trim() || 'la propiedad sin título'
+  const recibirSubida = (nombres: string[], cambio: (p: Partial<Propiedad>) => Partial<Propiedad>) => {
+    if (formularioAbierto.current !== destino) {
+      avisarSubidaDescartada(nombres.join(', '), origen)
+      return false
+    }
+    setEditing(p => p ? cambio(p) : p)
+    return true
+  }
+  // Cuántas fotos tiene el borrador ahora. Hace falta para el tope: al volver a
+  // una propiedad con una subida pendiente, el cupo pudo llenarse mientras tanto.
+  const fotosAbiertas = useRef(0)
+  fotosAbiertas.current = editing?.imagenes?.length ?? 0
+  const recibirFotos = (urls: string[], nombres: string[]) => {
+    const cupo = Math.max(0, MAX_FOTOS - fotosAbiertas.current)
+    const entro = recibirSubida(nombres, p => {
+      const previas = p.imagenes || []
+      const imagenes = [...previas, ...urls].slice(0, Math.max(MAX_FOTOS, previas.length))
+      return { ...p, imagenes, imagen_principal: p.imagen_principal || imagenes[0] || '' }
+    })
+    if (entro && urls.length > cupo) {
+      alert(`El máximo es ${MAX_FOTOS} fotos por propiedad. No se agregaron: ${nombres.slice(cupo).join(', ')}.`)
+    }
   }
 
   const blank = (): Partial<Propiedad> => ({ titulo: '', descripcion: '', tipo: 'casa', estado: 'en_venta', categoria: 'usada', a_consultar: false, region: 'R. Metropolitana', comuna: '', pais: 'Chile', imagenes: [], destacada: false, internacional: false, activo: true, etapa_construccion: undefined, fecha_entrega: '', avance_obra: undefined, subsidios: [], dossiers: [], mostrar_boton_reserva: true })
@@ -1161,6 +1235,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
                 imagenes={editing.imagenes || []}
                 imagenPrincipal={editing.imagen_principal || ''}
                 onChange={(imagenes, principal) => setEditing(p => ({ ...p, imagenes, imagen_principal: principal }))}
+                onSubidas={recibirFotos}
               />
             </FieldGroup>
             <AvisoOg portada={editing.imagen_principal || editing.imagenes?.[0]} />
@@ -1194,6 +1269,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
             <DossierUploader
               items={editing.dossiers || []}
               onChanged={items => setEditing(p => ({ ...p, dossiers: items }))}
+              onSubidos={(nuevos, nombres) => recibirSubida(nombres, p => ({ ...p, dossiers: [...(p.dossiers || []), ...nuevos] }))}
             />
           </div>
 

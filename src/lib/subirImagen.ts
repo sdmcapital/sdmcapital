@@ -230,10 +230,14 @@ export async function subirImagen(
   return enviar(ruta, blobOriginal, tipoOriginal, blobMiniatura, tipoMiniatura, onError, blobOg)
 }
 
-/** Sube un archivo sin procesar (PDF de dossiers, por ejemplo). */
-export async function subirArchivo(archivo: File, carpeta: string): Promise<ResultadoSubida | null> {
+/** Sube un archivo sin procesar (PDF de dossiers, por ejemplo). `onError`, como en `subirImagen`. */
+export async function subirArchivo(
+  archivo: File,
+  carpeta: string,
+  onError?: (mensaje: string) => void,
+): Promise<ResultadoSubida | null> {
   const ruta = nombreDestino(carpeta, archivo)
-  return enviar(ruta, archivo, archivo.type || 'application/octet-stream', null, '')
+  return enviar(ruta, archivo, archivo.type || 'application/octet-stream', null, '', onError)
 }
 
 async function enviar(
