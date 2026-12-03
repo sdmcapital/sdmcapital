@@ -704,10 +704,20 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   // `created_at` queda de desempate para las que todavía tengan `orden` en NULL
   // —hoy 32 de 65—, que con `nullsFirst: false` caen al final en el mismo orden
   // de siempre en vez de barajarse. Al primer arrastre dejan de existir.
+  //
+  // SI LA LECTURA FALLA, LA LISTA SE QUEDA COMO ESTABA Y SE DICE EN PANTALLA. Una
+  // lista vacía o vieja sin aviso se lee como «no hay propiedades» o «no se
+  // guardó». Va fijo sobre la tabla y no como `alert`, que al cerrarlo dejaría la
+  // pantalla igual de engañosa.
+  const [falloLectura, setFalloLectura] = useState(false)
   const load = () => supabase.from('propiedades').select('*')
     .order('orden', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: true })
-    .then(({ data }) => setItems(data || []))
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de propiedades]', error)
+      else setItems(data || [])
+      setFalloLectura(!!error)
+    })
   useEffect(() => { load() }, [])
 
   // Tres estados y no dos: ascendente → descendente → SIN ORDENAR.
@@ -815,7 +825,13 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     load()
   }
 
+  // Si el formulario abierto tocó «Estado de publicación». Pausar y activar se
+  // hace también desde la lista, con el formulario abierto: un `activo` que el
+  // formulario no editó no viaja en el UPDATE, o desharía ese cambio.
+  const activoEditado = useRef(false)
+
   const abrirFormulario = (borrador: Partial<Propiedad>) => {
+    activoEditado.current = false
     const n = ++aperturas.current
     formularioAbierto.current = identidadDe(borrador, n)
     setApertura(n)
@@ -892,6 +908,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     }
     const cambios: Record<string, unknown> = { ...payload }
     for (const columna of FUERA_DEL_UPDATE) delete cambios[columna]
+    if (!activoEditado.current) delete cambios.activo
 
     // El `.select()` del UPDATE es lo que permite distinguir «guardado» de «no
     // tocó ninguna fila»: sin él, PostgREST responde sin error en los dos casos.
@@ -983,6 +1000,16 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
         </label>
       </div>
 
+      {falloLectura && (
+        <div role="alert" className="text-sdm-sm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16, padding: '10px 14px', background: 'var(--error-fondo)', border: '1px solid var(--error)', borderRadius: 4, color: 'var(--navy-dark)' }}>
+          <span style={{ flex: '1 1 260px' }}>
+            <strong>No se pudo cargar la lista de propiedades.</strong>{' '}
+            {items.length ? 'Lo que ves puede estar desactualizado.' : 'Que aparezca vacía no significa que no haya propiedades.'}
+          </span>
+          <button type="button" className="btn-primary" onClick={() => load()}>Reintentar</button>
+        </div>
+      )}
+
       {/* `scrollMarginTop` CON EL TOKEN DEL ADMIN, no con el del sitio público.
           El `scrollIntoView` de más arriba alinea el borde de este formulario
           con el del viewport, y encima está el header del admin, que es
@@ -1052,7 +1079,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
             <Field label="Estado de publicación">
               <Sel
                 value={editing.activo === false ? 'false' : 'true'}
-                onChange={v => setEditing(p => ({ ...p, activo: v === 'true' }))}
+                onChange={v => { activoEditado.current = true; setEditing(p => ({ ...p, activo: v === 'true' })) }}
                 options={[
                   { value: 'true',  label: 'Activa — visible en el sitio' },
                   { value: 'false', label: 'Inactiva — oculta del sitio' },
@@ -1425,7 +1452,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
                 </td>
               </tr>
             )})}
-            {displayItems.length === 0 && <tr className="block lg:table-row"><td colSpan={9} className="block py-12 text-center text-sdm-base lg:table-cell" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Sin propiedades. Crea la primera.</td></tr>}
+            {displayItems.length === 0 && <tr className="block lg:table-row"><td colSpan={9} className="block py-12 text-center text-sdm-base lg:table-cell" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{falloLectura ? 'La lista no se pudo cargar.' : 'Sin propiedades. Crea la primera.'}</td></tr>}
           </tbody>
         </table>
       </div>
