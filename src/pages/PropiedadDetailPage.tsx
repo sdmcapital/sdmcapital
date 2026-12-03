@@ -1056,16 +1056,14 @@ export default function PropiedadDetailPage() {
 
       {/* Mapa */}
       {(prop.map_address || prop.comuna) && (
-        <div className="px-8 lg:px-12 py-10 border-t border-[var(--border)]">
-          <PropertyMap
-            address={prop.map_address}
-            lat={prop.map_lat}
-            lng={prop.map_lng}
-            comuna={prop.comuna}
-            region={prop.region}
-            pais={prop.pais}
-          />
-        </div>
+        <PropertyMap
+          address={prop.map_address}
+          lat={prop.map_lat}
+          lng={prop.map_lng}
+          comuna={prop.comuna}
+          region={prop.region}
+          pais={prop.pais}
+        />
       )}
 
       <ContactSection />
