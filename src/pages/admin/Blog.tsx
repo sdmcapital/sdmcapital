@@ -14,6 +14,7 @@ import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/accion
 import { ImageUploader } from '@/components/admin/ImageUploader'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
 import { useFormularioConSubidas } from '@/components/admin/avisosSubida'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 
 export default function Blog() {
   const [posts, setPosts]     = useState<BlogPost[]>([])
@@ -22,7 +23,13 @@ export default function Blog() {
     useFormularioConSubidas<Partial<BlogPost>>(p => p.titulo?.trim() || 'el artículo sin título')
   const [saving, setSaving]   = useState(false)
 
-  const load = () => supabase.from('blog_posts').select('*').order('created_at', { ascending: false }).then(({ data }) => setPosts(data || []))
+  const [falloLectura, setFalloLectura] = useState(false)
+  const load = () => supabase.from('blog_posts').select('*').order('created_at', { ascending: false })
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de artículos]', error)
+      else setPosts(data || [])
+      setFalloLectura(!!error)
+    })
   useEffect(() => { load() }, [])
 
   const del = async (id: string) => {
@@ -53,6 +60,8 @@ export default function Blog() {
         <div className="flex items-center gap-4"><h2 className="font-serif font-light text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Blog</h2><Guardado visible={guardado} /></div>
         <button className="btn-green" onClick={() => abrir({ titulo: '', slug: '', resumen: '', contenido: '', autor_nombre: 'Equipo SDM Capital', categoria: 'Mercado', publicado: false, destacado: false })}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nuevo artículo</button>
       </div>
+
+      {falloLectura && <AvisoLectura lista="de artículos" que="artículos" hayDatos={posts.length > 0} onReintentar={load} />}
 
       {/* LA `key` REMONTA EL FORMULARIO AL CAMBIAR DE ARTÍCULO. El editor toma su
           texto solo al montarse: sin remontar, pasar de un artículo a otro dejaba
@@ -114,7 +123,7 @@ export default function Blog() {
                 <td className="block w-full order-5 mt-3 pt-3 border-t border-[var(--border)] lg:table-cell lg:w-auto lg:mt-0 lg:pt-0 lg:border-t-0 lg:py-4"><div className="flex justify-end gap-6 lg:justify-start lg:gap-3"><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => abrir(p)} style={{ color: 'var(--navy)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit', fontWeight: 500 }}>Editar</button><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => del(p.id)} style={{ color: 'var(--error)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit' }}>Eliminar</button></div></td>
               </tr>
             ))}
-            {posts.length === 0 && <tr className="block lg:table-row"><td colSpan={5} className="block py-12 text-center text-sdm-base lg:table-cell" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Todavía no hay artículos.</td></tr>}
+            {posts.length === 0 && <tr className="block lg:table-row"><td colSpan={5} className="block py-12 text-center text-sdm-base lg:table-cell" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{falloLectura ? 'La lista no se pudo cargar.' : 'Todavía no hay artículos.'}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -4,7 +4,7 @@
 // mismas queries. Los emojis pasaron a iconos de lucide-react más tarde. La clave de pestaña sigue siendo 'equipo' — el orden de las pestañas se
 // persiste en localStorage y renombrarla borraría esa preferencia.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Camera, GripVertical, MousePointer2, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { avisarError } from '@/lib/errores'
@@ -13,6 +13,7 @@ import { Field, Inp, Txa, Chk } from '@/components/admin/campos'
 import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/acciones'
 import { ImageUploader } from '@/components/admin/ImageUploader'
 import { useFormularioConSubidas } from '@/components/admin/avisosSubida'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { useDragSort } from '@/components/admin/useDragSort'
 
 export default function Equipo() {
@@ -22,7 +23,18 @@ export default function Equipo() {
     useFormularioConSubidas<Partial<MiembroEquipo>>(m => m.nombre?.trim() || 'el miembro sin nombre')
   const [saving, setSaving]   = useState(false)
 
-  const load = () => supabase.from('equipo').select('*').order('orden').then(({ data }) => setItems(data || []))
+  // «Orden» se cambia también arrastrando la lista, con el formulario abierto. Si
+  // el campo no se tocó, sigue a la lista y no viaja en el UPDATE, o la desharía.
+  const ordenEditado = useRef(false)
+  const abrirFormulario = (borrador: Partial<MiembroEquipo>) => { ordenEditado.current = false; abrir(borrador) }
+
+  const [falloLectura, setFalloLectura] = useState(false)
+  const load = () => supabase.from('equipo').select('*').order('orden')
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista del equipo]', error)
+      else setItems(data || [])
+      setFalloLectura(!!error)
+    })
   useEffect(() => { load() }, [])
 
   const { items: sorted, arrastrando, filaProps, manijaProps } = useDragSort(items, async (reordered) => {
@@ -34,14 +46,21 @@ export default function Equipo() {
     // Sin recargar, la lista se queda como la dejó el arrastre y se puede
     // reintentar soltando otra vez.
     if (avisarError('No se pudo guardar el nuevo orden del equipo', fallo?.error ?? null)) return
+    setEditing(v => {
+      if (!v?.id || ordenEditado.current) return v
+      const n = reordered.findIndex(x => x.id === v.id)
+      return n < 0 ? v : { ...v, orden: n + 1 }
+    })
     load()
   })
 
   const save = async () => {
     if (!editing) return
     setSaving(true)
+    const cambios: Partial<MiembroEquipo> = { ...editing }
+    if (!ordenEditado.current) delete cambios.orden
     const { error } = editing.id
-      ? await supabase.from('equipo').update(editing).eq('id', editing.id)
+      ? await supabase.from('equipo').update(cambios).eq('id', editing.id)
       : await supabase.from('equipo').insert([{ ...editing, activo: editing.activo !== false, orden: items.length + 1 }])
     setSaving(false)
     if (avisarError('No se pudo guardar el miembro del equipo', error)) return
@@ -63,9 +82,11 @@ export default function Equipo() {
     <div>
       <div className="flex flex-col items-start gap-3 mb-4 lg:flex-row lg:items-center lg:justify-between lg:gap-0">
         <div className="flex items-center gap-4"><h2 className="font-serif font-light text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Equipo</h2><Guardado visible={guardado} /></div>
-        <button className="btn-green" onClick={() => abrir({ nombre: '', cargo: '', bio: '', orden: items.length + 1, activo: true })}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nuevo miembro</button>
+        <button className="btn-green" onClick={() => abrirFormulario({ nombre: '', cargo: '', bio: '', orden: items.length + 1, activo: true })}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nuevo miembro</button>
       </div>
       <p className="text-sdm-base" style={{ color: 'var(--muted)', marginBottom: 24 }}><MousePointer2 size={14} strokeWidth={2} style={{ display: 'inline', verticalAlign: '-0.2em' }} /> Arrastra las filas para cambiar el orden de aparición.</p>
+
+      {falloLectura && <AvisoLectura lista="del equipo" que="miembros" hayDatos={items.length > 0} onReintentar={load} />}
 
       {editing && (
         <div key={clave} className="bg-white border border-[var(--border)] p-8 mb-10 rounded-sm">
@@ -90,7 +111,7 @@ export default function Equipo() {
             <Field label="Teléfono"><Inp value={editing.telefono || ''} onChange={v => setEditing(p => ({ ...p, telefono: v }))} /></Field>
             <Field label="LinkedIn URL"><Inp value={editing.linkedin || ''} onChange={v => setEditing(p => ({ ...p, linkedin: v }))} placeholder="https://linkedin.com/in/..." /></Field>
             <Field label="WhatsApp (solo números, sin +)"><Inp value={editing.whatsapp || ''} onChange={v => setEditing(p => ({ ...p, whatsapp: v }))} placeholder="56912345678" /></Field>
-            <Field label="Orden"><Inp type="number" value={editing.orden || ''} onChange={v => setEditing(p => ({ ...p, orden: Number(v) }))} /></Field>
+            <Field label="Orden"><Inp type="number" value={editing.orden || ''} onChange={v => { ordenEditado.current = true; setEditing(p => ({ ...p, orden: Number(v) })) }} /></Field>
           </div>
           <Field label="Biografía"><Txa rows={4} value={editing.bio || ''} onChange={v => setEditing(p => ({ ...p, bio: v }))} /></Field>
           <div className="mt-4 mb-6"><Chk label="Activo (visible en el sitio)" checked={editing.activo !== false} onChange={v => setEditing(p => ({ ...p, activo: v }))} /></div>
@@ -122,13 +143,13 @@ export default function Equipo() {
             </div>
             <p style={{ color: 'var(--muted)', lineHeight: 1.6, marginBottom: 12 }} className="line-clamp-2 text-sdm-sm">{m.bio}</p>
             <div className="flex gap-3 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
-              <button className="text-sdm-sm" onClick={() => abrir(m)} style={{ color: 'var(--navy)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit', fontWeight: 500 }}>Editar</button>
+              <button className="text-sdm-sm" onClick={() => abrirFormulario(m)} style={{ color: 'var(--navy)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit', fontWeight: 500 }}>Editar</button>
               <button className="text-sdm-sm" onClick={() => del(m.id)} style={{ color: 'var(--error)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit' }}>Eliminar</button>
               <Badge label={m.activo ? 'Activo' : 'Inactivo'} color={m.activo ? 'var(--green)' : 'var(--muted)'} />
             </div>
           </div>
         ))}
-        {sorted.length === 0 && <div className="py-12 text-center col-span-3 text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Sin miembros. Crea el primero.</div>}
+        {sorted.length === 0 && <div className="py-12 text-center col-span-3 text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{falloLectura ? 'La lista no se pudo cargar.' : 'Sin miembros. Crea el primero.'}</div>}
       </div>
     </div>
   )

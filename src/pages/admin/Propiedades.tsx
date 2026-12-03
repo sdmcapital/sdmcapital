@@ -32,6 +32,7 @@ import { useBloquearScroll } from '@/hooks/useBloquearScroll'
 import { useContenido } from '@/hooks/useContenido'
 import type { Propiedad, DossierItem, UnidadPropiedad } from '@/types'
 import MapPicker from '@/components/ui/MapPicker'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { Field, FieldGroup, Inp, Chk, Sel } from '@/components/admin/campos'
 import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/acciones'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
@@ -705,10 +706,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   // —hoy 32 de 65—, que con `nullsFirst: false` caen al final en el mismo orden
   // de siempre en vez de barajarse. Al primer arrastre dejan de existir.
   //
-  // SI LA LECTURA FALLA, LA LISTA SE QUEDA COMO ESTABA Y SE DICE EN PANTALLA. Una
-  // lista vacía o vieja sin aviso se lee como «no hay propiedades» o «no se
-  // guardó». Va fijo sobre la tabla y no como `alert`, que al cerrarlo dejaría la
-  // pantalla igual de engañosa.
+  // Si la lectura falla, la lista se queda como estaba y se avisa: ver `AvisoLectura`.
   const [falloLectura, setFalloLectura] = useState(false)
   const load = () => supabase.from('propiedades').select('*')
     .order('orden', { ascending: true, nullsFirst: false })
@@ -1022,15 +1020,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
         </label>
       </div>
 
-      {falloLectura && (
-        <div role="alert" className="text-sdm-sm" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16, padding: '10px 14px', background: 'var(--error-fondo)', border: '1px solid var(--error)', borderRadius: 4, color: 'var(--navy-dark)' }}>
-          <span style={{ flex: '1 1 260px' }}>
-            <strong>No se pudo cargar la lista de propiedades.</strong>{' '}
-            {items.length ? 'Lo que ves puede estar desactualizado.' : 'Que aparezca vacía no significa que no haya propiedades.'}
-          </span>
-          <button type="button" className="btn-primary" onClick={() => load()}>Reintentar</button>
-        </div>
-      )}
+      {falloLectura && <AvisoLectura lista="de propiedades" que="propiedades" hayDatos={items.length > 0} onReintentar={load} />}
 
       {/* `scrollMarginTop` CON EL TOKEN DEL ADMIN, no con el del sitio público.
           El `scrollIntoView` de más arriba alinea el borde de este formulario
