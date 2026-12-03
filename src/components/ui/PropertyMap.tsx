@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
+// Sin coordenadas no hay mapa: quien lo usa ni siquiera lo monta. Antes se
+// geocodificaba la comuna en cada visita y, si Google no respondía, quedaba un
+// pin en el centro de Santiago que no era de la propiedad.
 interface PropertyMapProps {
-  address?: string | null
-  lat?: number | null
-  lng?: number | null
-  comuna?: string
-  region?: string
-  pais?: string
+  lat: number
+  lng: number
 }
 
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY
@@ -18,7 +17,7 @@ declare global {
   }
 }
 
-export default function PropertyMap({ address, lat, lng, comuna, region, pais }: PropertyMapProps) {
+export default function PropertyMap({ lat, lng }: PropertyMapProps) {
   const mapRef = useRef<HTMLDivElement>(null)
   const mapInstance = useRef<google.maps.Map | null>(null)
   const markerRef = useRef<google.maps.Marker | null>(null)
@@ -46,11 +45,11 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
   useEffect(() => {
     if (!loaded || !mapRef.current) return
 
-    const defaultCenter = { lat: lat || -33.4489, lng: lng || -70.6693 }
+    const center = { lat, lng }
 
     const map = new window.google.maps.Map(mapRef.current, {
-      zoom: lat ? 15 : 12,
-      center: defaultCenter,
+      zoom: 15,
+      center,
       mapTypeControl: false,
       streetViewControl: false,
       fullscreenControl: true,
@@ -61,10 +60,9 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
     })
     mapInstance.current = map
 
-    // Add draggable marker
-    const marker = new window.google.maps.Marker({
+    markerRef.current = new window.google.maps.Marker({
       map,
-      position: defaultCenter,
+      position: center,
       draggable: false,
       icon: {
         path: window.google.maps.SymbolPath.CIRCLE,
@@ -75,12 +73,11 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
         strokeWeight: 2,
       },
     })
-    markerRef.current = marker
 
-    // Add circle for approximate area
-    const circle = new window.google.maps.Circle({
+    // Círculo de «ubicación aproximada».
+    new window.google.maps.Circle({
       map,
-      center: defaultCenter,
+      center,
       radius: 300,
       fillColor: '#3DAA6E',
       fillOpacity: 0.08,
@@ -88,23 +85,7 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
       strokeOpacity: 0.3,
       strokeWeight: 1,
     })
-
-    // If no coords, geocode the address
-    if (!lat && !lng) {
-      // El país sale de la propiedad: «Chile» fijo mandaba «La Colmena, Paraguarí» al Maule.
-      const searchAddress = address || `${comuna}, ${region}, ${pais || 'Chile'}`
-      const geocoder = new window.google.maps.Geocoder()
-      geocoder.geocode({ address: searchAddress }, (results, status) => {
-        if (status === 'OK' && results && results[0]) {
-          const pos = results[0].geometry.location
-          map.setCenter(pos)
-          map.setZoom(address ? 15 : 12)
-          marker.setPosition(pos)
-          circle.setCenter(pos)
-        }
-      })
-    }
-  }, [loaded, lat, lng, address, comuna, region, pais])
+  }, [loaded, lat, lng])
 
   if (error) return null
 
