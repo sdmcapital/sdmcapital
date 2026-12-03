@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { EsperaLectura } from '@/components/admin/AvisoLectura'
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 function useAdminAuth() {
@@ -56,16 +57,25 @@ export default function FichaClienteVer() {
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
+  const [intento, setIntento] = useState(0)
   const [imgsReady, setImgsReady] = useState(false)
 
   useEffect(() => {
     if (!authed || !fichaId || !clienteId) return
     const load = async () => {
       setLoading(true)
-      const [{ data: f }, { data: c }] = await Promise.all([
+      const [{ data: f, error: errFicha }, { data: c, error: errCliente }] = await Promise.all([
         supabase.from('ficha_propiedades').select('*').eq('id', fichaId).single(),
         supabase.from('ficha_clientes').select('*').eq('id', clienteId).single(),
       ])
+      const error = errFicha || errCliente
+      if (error) {
+        console.error('[No se pudo leer la ficha]', error)
+        setFicha(null); setCliente(null); setFallo(true); setLoading(false)
+        return
+      }
+      setFallo(false)
       setFicha(f as Ficha | null)
       setCliente(c as Cliente | null)
       setLoading(false)
@@ -81,7 +91,7 @@ export default function FichaClienteVer() {
       setImgsReady(true)
     }
     load()
-  }, [authed, fichaId, clienteId])
+  }, [authed, fichaId, clienteId, intento])
 
   if (checking) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--navy-dark)' }}>
@@ -124,16 +134,24 @@ export default function FichaClienteVer() {
             {ficha?.direccion || 'Ficha de propiedad'}
           </span>
         </div>
-        <button className="text-sdm-sm tracking-sdm-wide" onClick={() => window.print()}
-          style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--navy-dark)', color: '#fff', border: 'none', borderRadius: 2, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-          <Printer aria-hidden="true" size={15} /> Imprimir / Guardar PDF
-        </button>
+        {!loading && ficha && cliente && (
+          <button className="text-sdm-sm tracking-sdm-wide" onClick={() => window.print()}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--navy-dark)', color: '#fff', border: 'none', borderRadius: 2, padding: '9px 20px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+            <Printer aria-hidden="true" size={15} /> Imprimir / Guardar PDF
+          </button>
+        )}
       </div>
 
       {/* ── Loading ── */}
       {loading && (
         <div className="no-print" style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--off)' }}>
           <span className="text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Cargando ficha…</span>
+        </div>
+      )}
+
+      {fallo && !loading && (
+        <div className="no-print" style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px' }}>
+          <EsperaLectura fallo que="la ficha" porque="El documento no se dibuja para que no se imprima incompleto." onReintentar={() => setIntento(n => n + 1)} />
         </div>
       )}
 

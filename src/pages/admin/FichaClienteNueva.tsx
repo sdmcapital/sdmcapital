@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, GripVertical, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { subirImagen } from '@/lib/subirImagen'
 import { usePointerSort } from '@/components/admin/useDragSort'
 import { Field } from '@/components/admin/campos'
@@ -86,11 +87,14 @@ export default function FichaClienteNueva() {
   useEffect(() => { photosRef.current = photos }, [photos])
   useEffect(() => () => { photosRef.current.forEach(p => URL.revokeObjectURL(p.url)) }, [])
 
-  useEffect(() => {
-    if (!authed) return
-    supabase.from('sdm_agentes').select('id,nombre,telefono,correo').eq('activo', true).order('nombre')
-      .then(({ data }) => setAgentes((data as Agente[]) || []))
-  }, [authed])
+  const [falloAgentes, setFalloAgentes] = useState(false)
+  const cargarAgentes = () => supabase.from('sdm_agentes').select('id,nombre,telefono,correo').eq('activo', true).order('nombre')
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de asesores]', error)
+      else setAgentes((data as Agente[]) || [])
+      setFalloAgentes(!!error)
+    })
+  useEffect(() => { if (authed) cargarAgentes() }, [authed])
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }))
@@ -238,6 +242,7 @@ export default function FichaClienteNueva() {
         {/* Contacto SDM */}
         <SCard title="Contacto SDM Capital">
           <div style={{ marginBottom: 20 }}>
+            {falloAgentes && <AvisoLectura lista="de asesores" que="asesores" hayDatos={agentes.length > 0} onReintentar={cargarAgentes} />}
             <Field label="Seleccionar asesor guardado">
               <select value={agenteId} onChange={e => {
                 const id = e.target.value

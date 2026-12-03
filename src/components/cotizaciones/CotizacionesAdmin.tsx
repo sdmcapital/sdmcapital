@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Check, FileText, Loader2, Mail, Pencil, PencilLine, Plus, Search, Trash2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { avisarError } from '@/lib/errores'
 import { obtenerIndicadores } from '@/lib/indicadores'
 import { Guardado, useGuardado } from '@/components/admin/acciones'
@@ -333,7 +334,7 @@ function StepIndicator({ step }: { step: number }) {
 function CotizacionWizard({
   draft, setDraft, step, setStep,
   uf, ufLoading, refreshUF,
-  propiedades,
+  propiedades, falloCatalogo, onReintentarCatalogo,
   onSave, onCancel, saving,
 }: {
   draft: CotizacionDraft
@@ -344,6 +345,8 @@ function CotizacionWizard({
   ufLoading: boolean
   refreshUF: () => Promise<number | null>
   propiedades: Propiedad[]
+  falloCatalogo: boolean
+  onReintentarCatalogo: () => void
   onSave: (estado?: EstadoCotizacion) => Promise<void>
   onCancel: () => void
   saving: boolean
@@ -485,6 +488,7 @@ function CotizacionWizard({
             {/* Buscador de catálogo */}
             {!manualProp && (
               <div className="flex flex-col gap-3">
+                {falloCatalogo && <AvisoLectura lista="de propiedades" que="propiedades" hayDatos={propiedades.length > 0} onReintentar={onReintentarCatalogo} />}
                 <Field label="Buscar en catálogo SDM">
                   <input
                     type="text"
@@ -503,7 +507,7 @@ function CotizacionWizard({
                 {propSearch.length > 0 && (
                   <div style={{ border: '1px solid var(--border)', borderRadius: 2, maxHeight: 220, overflowY: 'auto' }}>
                     {propsFiltradas.length === 0 ? (
-                      <div className="text-sdm-sm" style={{ padding: '12px 16px', color: 'var(--muted)' }}>Ninguna propiedad coincide. Prueba con otro término.</div>
+                      <div className="text-sdm-sm" style={{ padding: '12px 16px', color: 'var(--muted)' }}>{falloCatalogo && propiedades.length === 0 ? 'La lista no se pudo cargar.' : 'Ninguna propiedad coincide. Prueba con otro término.'}</div>
                     ) : propsFiltradas.map(p => (
                       <button
                         key={p.id}
@@ -900,26 +904,37 @@ export function CotizacionesAdmin() {
 
   const { uf, ufLoading, refreshUF } = useUF()
 
+  const [falloLectura, setFalloLectura] = useState(false)
+  const [falloCatalogo, setFalloCatalogo] = useState(false)
+
   const loadCots = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('cotizaciones')
       .select('*')
       .order('created_at', { ascending: false })
-    setCotizaciones(data ?? [])
+    if (error) console.error('[No se pudo leer la lista de cotizaciones]', error)
+    else setCotizaciones(data ?? [])
+    setFalloLectura(!!error)
     setLoading(false)
   }, [])
 
   useEffect(() => { loadCots() }, [loadCots])
 
-  useEffect(() => {
+  const loadCatalogo = useCallback(() => {
     supabase
       .from('propiedades')
       .select('id, titulo, tipo, direccion, comuna, region, dormitorios, banos, superficie_total, superficie_util, estacionamientos, bodegas, amenidades, imagen_principal, imagenes, precio_uf, precio_clp, activo')
       .eq('activo', true)
       .order('titulo')
-      .then(({ data }) => setPropiedades((data ?? []) as Propiedad[]))
+      .then(({ data, error }) => {
+        if (error) console.error('[No se pudo leer la lista de propiedades]', error)
+        else setPropiedades((data ?? []) as Propiedad[])
+        setFalloCatalogo(!!error)
+      })
   }, [])
+
+  useEffect(() => { loadCatalogo() }, [loadCatalogo])
 
   // La UF se vuelve a pedir al abrir el wizard: el panel puede llevar horas
   // abierto y el valor traído al montar quedaría de ayer. created_at lo pone la
@@ -1034,6 +1049,8 @@ export function CotizacionesAdmin() {
         ufLoading={ufLoading}
         refreshUF={refreshUF}
         propiedades={propiedades}
+        falloCatalogo={falloCatalogo}
+        onReintentarCatalogo={loadCatalogo}
         onSave={onSave}
         onCancel={() => setEditing(null)}
         saving={saving}
@@ -1051,7 +1068,7 @@ export function CotizacionesAdmin() {
             Cotizaciones
           </h2>
           <p className="text-sdm-sm" style={{ color: 'var(--muted)', marginTop: 4 }}>
-            {cotizaciones.length} cotización{cotizaciones.length !== 1 ? 'es' : ''} registradas
+            {falloLectura && cotizaciones.length === 0 ? 'La lista no se pudo cargar' : <>{cotizaciones.length} cotización{cotizaciones.length !== 1 ? 'es' : ''} registradas</>}
           </p>
           <div style={{ marginTop: 6 }}><Guardado visible={guardado} /></div>
         </div>
@@ -1066,7 +1083,7 @@ export function CotizacionesAdmin() {
           const count = cotizaciones.filter(c => c.estado === e).length
           return (
             <div key={e} className="bg-white p-4" style={{ borderRadius: 2, border: '1px solid var(--border)' }}>
-              <div className="text-sdm-2xl" style={{ fontWeight: 700, color: ESTADO_COLORS[e] }}>{count}</div>
+              <div className="text-sdm-2xl" style={{ fontWeight: 700, color: ESTADO_COLORS[e] }}>{falloLectura && cotizaciones.length === 0 ? '—' : count}</div>
               <div className="text-sdm-xs tracking-sdm-wide" style={{ textTransform: 'uppercase', color: 'var(--muted)', marginTop: 2 }}>
                 {ESTADO_LABELS[e]}
               </div>
@@ -1075,12 +1092,14 @@ export function CotizacionesAdmin() {
         })}
       </div>
 
+      {falloLectura && !loading && <AvisoLectura lista="de cotizaciones" que="cotizaciones" hayDatos={cotizaciones.length > 0} onReintentar={loadCots} />}
+
       {/* Tabla */}
       {loading ? (
         <div className="text-center py-16" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Cargando…</div>
       ) : cotizaciones.length === 0 ? (
         <div className="text-center py-16" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>
-          Todavía no hay cotizaciones. Crea la primera.
+          {falloLectura ? 'La lista no se pudo cargar.' : 'Todavía no hay cotizaciones. Crea la primera.'}
         </div>
       ) : (
         <div className="bg-white" style={{ border: '1px solid var(--border)', borderRadius: 2, overflow: 'hidden' }}>

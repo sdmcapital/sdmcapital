@@ -2,6 +2,7 @@ import { useState, useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2, Edit2 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { useDialogoModal } from '@/hooks/useDialogoModal'
 import { useBloquearScroll } from '@/hooks/useBloquearScroll'
 import { avisarError } from '@/lib/errores'
@@ -65,10 +66,14 @@ export default function Agentes() {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
 
+  const [falloLectura, setFalloLectura] = useState(false)
+
   const load = async () => {
     setLoading(true)
-    const { data } = await supabase.from('sdm_agentes').select('*').order('nombre')
-    setAgentes((data as Agente[]) || [])
+    const { data, error } = await supabase.from('sdm_agentes').select('*').order('nombre')
+    if (error) console.error('[No se pudo leer la lista de agentes]', error)
+    else setAgentes((data as Agente[]) || [])
+    setFalloLectura(!!error)
     setLoading(false)
   }
 
@@ -183,8 +188,11 @@ export default function Agentes() {
       </div>
 
       <div style={{ maxWidth: 760, margin: '0 auto', padding: '32px 24px' }}>
+        {falloLectura && !loading && <AvisoLectura lista="de agentes" que="agentes" hayDatos={agentes.length > 0} onReintentar={load} />}
         {loading ? (
           <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)', fontStyle: 'italic' }}>Cargando agentes…</div>
+        ) : falloLectura && agentes.length === 0 ? (
+          <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)', fontStyle: 'italic' }}>La lista no se pudo cargar.</div>
         ) : agentes.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '80px 0' }}>
             <div className="text-sdm-base" style={{ color: 'var(--muted)', marginBottom: 20 }}>Todavía no hay agentes. Crea el primero para asignarle fichas de cliente.</div>

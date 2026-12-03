@@ -4,9 +4,11 @@
 // mismas queries. Los emojis pasaron a iconos de lucide-react más tarde. La clave de pestaña sigue siendo 'rental' — el orden de las pestañas
 // se persiste en localStorage y renombrarla borraría esa preferencia.
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Home, Image, KeyRound, Scale, Users, Wallet } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useTextosDelSitio } from '@/components/admin/useTextosDelSitio'
+import { EsperaLectura } from '@/components/admin/AvisoLectura'
 import { avisarError } from '@/lib/errores'
 import { invalidateContenidoCache } from '@/hooks/useContenido'
 import { Sec, Full } from '@/components/admin/layout'
@@ -62,15 +64,7 @@ export default function Rental() {
 
   const set = (k: string) => (v: string) => setD(prev => ({ ...prev, [k]: v }))
 
-  useEffect(() => {
-    supabase.from('contenido_sitio').select('clave, valor').then(({ data }) => {
-      if (data && data.length > 0) {
-        const loaded: Record<string, string> = {}
-        data.forEach(({ clave, valor }) => { loaded[clave] = valor })
-        setD(prev => ({ ...prev, ...loaded }))
-      }
-    })
-  }, [])
+  const { lectura, reintentar } = useTextosDelSitio(setD)
 
   const save = async () => {
     setSaving(true)
@@ -84,6 +78,13 @@ export default function Rental() {
     setSaved(true); setTimeout(() => setSaved(false), 2500)
   }
 
+
+  if (lectura !== 'lista') return (
+    <div>
+      <h2 className="font-serif font-light mb-6 text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>SDM Rental</h2>
+      <EsperaLectura fallo={lectura === 'fallo'} que="los textos de Rental" porque="El formulario no se muestra para no guardar encima de lo que está publicado." onReintentar={reintentar} />
+    </div>
+  )
 
   return (
     <div>
