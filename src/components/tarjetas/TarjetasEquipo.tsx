@@ -1,6 +1,7 @@
 import { GripVertical, Plus, Printer } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { usePointerSort } from '@/components/admin/useDragSort'
 import { avisarError } from '@/lib/errores'
 import { Guardado, useGuardado } from '@/components/admin/acciones'
@@ -141,13 +142,17 @@ export function TarjetasEquipo() {
   const [saving,   setSaving]   = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
 
+  const [falloLectura, setFalloLectura] = useState(false)
+
   const load = useCallback(async () => {
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('tarjetas_equipo')
       .select('*')
       .order('orden', { ascending: true })
-    setTarjetas((data ?? []) as Tarjeta[])
+    if (error) console.error('[No se pudo leer la lista de tarjetas]', error)
+    else setTarjetas((data ?? []) as Tarjeta[])
+    setFalloLectura(!!error)
     setLoading(false)
   }, [])
 
@@ -266,7 +271,7 @@ export function TarjetasEquipo() {
             Tarjetas de Presentación
           </h2>
           <p className="text-sdm-sm" style={{ color: 'var(--muted)', marginTop: 4 }}>
-            {tarjetas.length} integrante{tarjetas.length !== 1 ? 's' : ''} del equipo
+            {falloLectura && tarjetas.length === 0 ? 'La lista no se pudo cargar' : <>{tarjetas.length} integrante{tarjetas.length !== 1 ? 's' : ''} del equipo</>}
           </p>
           <div style={{ marginTop: 6 }}><Guardado visible={guardado} /></div>
         </div>
@@ -275,11 +280,13 @@ export function TarjetasEquipo() {
         </button>
       </div>
 
+      {falloLectura && !loading && <AvisoLectura lista="de tarjetas" que="tarjetas" hayDatos={tarjetas.length > 0} onReintentar={load} />}
+
       {loading ? (
         <div className="text-center py-16" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Cargando…</div>
       ) : tarjetas.length === 0 ? (
         <div className="text-center py-16" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>
-          Todavía no hay tarjetas. Crea la primera.
+          {falloLectura ? 'La lista no se pudo cargar.' : 'Todavía no hay tarjetas. Crea la primera.'}
         </div>
       ) : (
         <div className="flex flex-col gap-4">

@@ -5,9 +5,11 @@
 // mismas queries. Los emojis pasaron a iconos de lucide-react más tarde. La clave de pestaña sigue siendo 'vende' — el orden de las pestañas
 // se persiste en localStorage y renombrarla borraría esa preferencia.
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { FileText, Image, Landmark, RefreshCw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useTextosDelSitio } from '@/components/admin/useTextosDelSitio'
+import { EsperaLectura } from '@/components/admin/AvisoLectura'
 import { Guardado } from '@/components/admin/acciones'
 import { avisarError } from '@/lib/errores'
 import { invalidateContenidoCache } from '@/hooks/useContenido'
@@ -37,15 +39,7 @@ export default function Vende() {
     vende_hero_img: '',
   })
 
-  useEffect(() => {
-    supabase.from('contenido_sitio').select('clave, valor').then(({ data }) => {
-      if (data && data.length > 0) {
-        const loaded: Record<string, string> = {}
-        data.forEach(({ clave, valor }) => { loaded[clave] = valor })
-        setD(prev => ({ ...prev, ...loaded }))
-      }
-    })
-  }, [])
+  const { lectura, reintentar } = useTextosDelSitio(setD)
 
   const set = (k: string) => (v: string) => {
     setD(prev => ({ ...prev, [k]: v }))
@@ -57,6 +51,13 @@ export default function Vende() {
     })
   }
 
+
+  if (lectura !== 'lista') return (
+    <div>
+      <h2 className="font-serif font-light mb-6 text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Vende con Nosotros</h2>
+      <EsperaLectura fallo={lectura === 'fallo'} que="los textos de Vende" porque="El formulario no se muestra para no guardar encima de lo que está publicado." onReintentar={reintentar} />
+    </div>
+  )
 
   return (
     <div>

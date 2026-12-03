@@ -20,6 +20,8 @@ import { useState, useEffect, useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { BarChart3, Briefcase, Check, GripVertical, Info, Pause, X, Building, Camera, Eye, EyeOff, FileText, FolderTree, HeartHandshake, Home, Image, MapPin, MessageCircle, Smartphone, Users, Wallet } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useTextosDelSitio } from '@/components/admin/useTextosDelSitio'
+import { AvisoLectura, EsperaLectura } from '@/components/admin/AvisoLectura'
 import { usePointerSort } from '@/components/admin/useDragSort'
 import { avisarError } from '@/lib/errores'
 import { subirImagen } from '@/lib/subirImagen'
@@ -194,11 +196,15 @@ function CarouselPhotoManager({ d, setD }: { d: Record<string, string>; setD: (f
 function HomeDestacadasSelector({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [allProps, setAllProps] = useState<Propiedad[]>([])
   const [selected, setSelected] = useState<Propiedad[]>([])
-  useEffect(() => {
-    supabase.from('propiedades').select('id,titulo,imagen_principal,imagenes,precio_uf,a_consultar,activo,tipo,comuna')
-      .neq('activo', false).order('created_at', { ascending: false })
-      .then(({ data }) => setAllProps((data || []) as Propiedad[]))
-  }, [])
+  const [falloLectura, setFalloLectura] = useState(false)
+  const load = () => supabase.from('propiedades').select('id,titulo,imagen_principal,imagenes,precio_uf,a_consultar,activo,tipo,comuna')
+    .neq('activo', false).order('created_at', { ascending: false })
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de propiedades]', error)
+      else setAllProps((data || []) as Propiedad[])
+      setFalloLectura(!!error)
+    })
+  useEffect(() => { load() }, [])
 
   useEffect(() => {
     try {
@@ -232,10 +238,11 @@ function HomeDestacadasSelector({ value, onChange }: { value: string; onChange: 
 
   return (
     <div>
+      {falloLectura && <AvisoLectura lista="de propiedades" que="propiedades" hayDatos={allProps.length > 0} onReintentar={load} />}
       <p className="text-sdm-sm" style={{ color: 'var(--muted)', marginBottom: 16 }}>Elige hasta <strong>6 propiedades</strong> para el Inicio. Arrastra para reordenar.</p>
       <div style={{ marginBottom: 24 }}>
         <div className="text-sdm-xs tracking-sdm-wide" style={{ fontWeight: 600, textTransform: 'uppercase', color: 'var(--navy-dark)', marginBottom: 10 }}>Seleccionadas ({selected.length}/6)</div>
-        {selected.length === 0 && <div className="text-sdm-sm bg-[var(--off)]" style={{ padding: '16px', borderRadius: 4, color: 'var(--muted)', textAlign: 'center' }}>Todavía no hay destacadas. Elige hasta 6 propiedades para mostrar en el Inicio.</div>}
+        {selected.length === 0 && <div className="text-sdm-sm bg-[var(--off)]" style={{ padding: '16px', borderRadius: 4, color: 'var(--muted)', textAlign: 'center' }}>{falloLectura && allProps.length === 0 ? 'La lista no se pudo cargar.' : 'Todavía no hay destacadas. Elige hasta 6 propiedades para mostrar en el Inicio.'}</div>}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {selected.map((p, i) => (
             <div key={p.id} {...filaProps(i)}
@@ -254,7 +261,7 @@ function HomeDestacadasSelector({ value, onChange }: { value: string; onChange: 
           ))}
         </div>
       </div>
-      {selected.length < 6 && (
+      {selected.length < 6 && !(falloLectura && allProps.length === 0) && (
         <div>
           <div className="text-sdm-xs tracking-sdm-wide" style={{ fontWeight: 600, textTransform: 'uppercase', color: 'var(--navy-dark)', marginBottom: 10 }}>Disponibles — clic para agregar</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, maxHeight: 400, overflowY: 'auto', padding: 4 }}>
@@ -372,15 +379,7 @@ export default function Contenido() {
 
   const set = (k: string) => (v: string) => setD(prev => ({ ...prev, [k]: v }))
 
-  useEffect(() => {
-    supabase.from('contenido_sitio').select('clave, valor').then(({ data }) => {
-      if (data && data.length > 0) {
-        const loaded: Record<string, string> = {}
-        data.forEach(({ clave, valor }) => { loaded[clave] = valor })
-        setD(prev => ({ ...prev, ...loaded }))
-      }
-    })
-  }, [])
+  const { lectura, reintentar } = useTextosDelSitio(setD)
 
   const save = async () => {
     setSaving(true)
@@ -400,6 +399,13 @@ export default function Contenido() {
     { key: 'asociados', label: 'Asociados', icon: HeartHandshake }, { key: 'blog', label: 'Blog', icon: FileText },
     { key: 'contacto', label: 'Contacto y Redes', icon: MapPin },
   ] as const
+
+  if (lectura !== 'lista') return (
+    <div>
+      <h2 className="font-serif font-light mb-6 text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Textos del sitio</h2>
+      <EsperaLectura fallo={lectura === 'fallo'} que="los textos del sitio" porque="El formulario no se muestra para no guardar encima de lo que está publicado." onReintentar={reintentar} />
+    </div>
+  )
 
   return (
     <div>

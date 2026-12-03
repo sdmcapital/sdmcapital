@@ -2,6 +2,7 @@ import { useState, useEffect, useId, useRef, useCallback } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2, Edit2, ChevronRight, Image } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura, EsperaLectura } from '@/components/admin/AvisoLectura'
 import { useDialogoModal } from '@/hooks/useDialogoModal'
 import { useBloquearScroll } from '@/hooks/useBloquearScroll'
 import { avisarError } from '@/lib/errores'
@@ -85,15 +86,23 @@ export default function FichaClienteDetalle() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [guardado, avisarGuardado] = useGuardado()
 
+  const [falloCliente, setFalloCliente] = useState(false)
+  const [falloFichas, setFalloFichas] = useState(false)
+
   const loadAll = async () => {
     if (!clienteId) return
     setLoading(true)
-    const [{ data: c }, { data: f }] = await Promise.all([
-      supabase.from('ficha_clientes').select('*').eq('id', clienteId).single(),
+    const [{ data: c, error: errCliente }, { data: f, error: errFichas }] = await Promise.all([
+      // `maybeSingle`: un cliente que no existe no es un fallo de lectura.
+      supabase.from('ficha_clientes').select('*').eq('id', clienteId).maybeSingle(),
       supabase.from('ficha_propiedades').select('*').eq('cliente_id', clienteId).order('created_at', { ascending: false }),
     ])
+    if (errCliente) console.error('[No se pudo leer el cliente]', errCliente)
     if (c) { setCliente(c as Cliente); setEditForm({ nombre: (c as Cliente).nombre, telefono: (c as Cliente).telefono || '', correo: (c as Cliente).correo || '' }) }
-    setFichas((f as Ficha[]) || [])
+    if (errFichas) console.error('[No se pudo leer la lista de fichas]', errFichas)
+    else setFichas((f as Ficha[]) || [])
+    setFalloCliente(!!errCliente)
+    setFalloFichas(!!errFichas)
     setLoading(false)
   }
 
@@ -189,10 +198,15 @@ export default function FichaClienteDetalle() {
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px' }}>
         {loading ? (
           <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)', fontStyle: 'italic' }}>Cargando…</div>
+        ) : !cliente && falloCliente ? (
+          <EsperaLectura fallo que="el cliente" porque="Que no aparezca no significa que se haya eliminado." onReintentar={loadAll} />
         ) : !cliente ? (
           <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--error)' }}>Cliente no encontrado.</div>
         ) : (
           <>
+            {falloCliente && <EsperaLectura fallo que="el cliente" porque="Los datos que ves pueden estar desactualizados." onReintentar={loadAll} />}
+            {falloFichas && <AvisoLectura lista="de fichas" que="fichas" hayDatos={fichas.length > 0} onReintentar={loadAll} />}
+
             {/* Cliente card */}
             <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 4, padding: '20px 24px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
               <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--navy-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -214,10 +228,12 @@ export default function FichaClienteDetalle() {
 
             {/* Fichas */}
             <div className="text-sdm-xs tracking-sdm-wide" style={{ fontWeight: 700, textTransform: 'uppercase', color: 'var(--navy-dark)', marginBottom: 12 }}>
-              Fichas ({fichas.length})
+              {falloFichas && fichas.length === 0 ? 'Fichas' : `Fichas (${fichas.length})`}
             </div>
 
-            {fichas.length === 0 ? (
+            {falloFichas && fichas.length === 0 ? (
+              <div className="text-sdm-base" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--muted)', fontStyle: 'italic' }}>La lista no se pudo cargar.</div>
+            ) : fichas.length === 0 ? (
               <div style={{ background: '#fff', border: '1px dashed var(--border)', borderRadius: 4, padding: '48px 24px', textAlign: 'center' }}>
                 <div className="text-sdm-base" style={{ color: 'var(--muted)', marginBottom: 16 }}>Todavía no hay fichas para este cliente.</div>
                 <Link className="text-sdm-base" to={`/admin/ficha-cliente/${clienteId}/nueva`}

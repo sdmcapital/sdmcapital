@@ -9,14 +9,20 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { avisarError } from '@/lib/errores'
 import type { MensajeContacto } from '@/types'
 
 export default function Mensajes() {
   const [msgs, setMsgs] = useState<MensajeContacto[]>([])
-  useEffect(() => {
-    supabase.from('contacto_mensajes').select('*').order('created_at', { ascending: false }).then(({ data }) => setMsgs(data || []))
-  }, [])
+  const [falloLectura, setFalloLectura] = useState(false)
+  const load = () => supabase.from('contacto_mensajes').select('*').order('created_at', { ascending: false })
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de mensajes]', error)
+      else setMsgs(data || [])
+      setFalloLectura(!!error)
+    })
+  useEffect(() => { load() }, [])
   const marcar = async (id: string) => {
     const { error } = await supabase.from('contacto_mensajes').update({ leido: true }).eq('id', id)
     if (avisarError('No se pudo marcar el mensaje como leído', error)) return
@@ -29,6 +35,7 @@ export default function Mensajes() {
         Mensajes de contacto
         {noLeidos > 0 && <span className="ml-3 font-sans text-[14px] px-3 py-1 rounded-full" style={{ background: 'var(--green-dark)', color: '#fff' }}>{noLeidos} nuevos</span>}
       </h2>
+      {falloLectura && <AvisoLectura lista="de mensajes" que="mensajes" hayDatos={msgs.length > 0} onReintentar={load} />}
       <div className="flex flex-col gap-4">
         {msgs.map(m => (
           <div key={m.id} className="bg-white border p-6 rounded-sm" style={{ borderColor: m.leido ? 'var(--border)' : 'var(--green)' }}>
@@ -51,7 +58,7 @@ export default function Mensajes() {
             </div>
           </div>
         ))}
-        {msgs.length === 0 && <div className="text-center py-16 text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Todavía no hay mensajes. Los que lleguen por el formulario de contacto aparecen acá.</div>}
+        {msgs.length === 0 && <div className="text-center py-16 text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{falloLectura ? 'La lista no se pudo cargar.' : 'Todavía no hay mensajes. Los que lleguen por el formulario de contacto aparecen acá.'}</div>}
       </div>
     </div>
   )

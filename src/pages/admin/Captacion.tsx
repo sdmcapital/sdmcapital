@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, ChevronDown, ChevronUp, Check, X, Pencil, Trash2, Bell, CalendarCheck, Mic, Hand, Bot } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura, EsperaLectura } from '@/components/admin/AvisoLectura'
 import { avisarError } from '@/lib/errores'
 import { useGuardado } from '@/components/admin/acciones'
 // ZONA COMPARTIDA, solo lectura: `hoyEnChile()` es la fuente de la fecha local
@@ -1670,6 +1671,8 @@ export default function Captacion() {
   const [confirmadas, setConfirmadas] = useState<VisitaConLead[]>([])
   const [loadingVisitas, setLoadingVisitas] = useState(true)
   const [visitasFallo, setVisitasFallo] = useState(false)
+  const [leadsFallo, setLeadsFallo] = useState(false)
+  const [notifFallo, setNotifFallo] = useState(false)
   const [edits, setEdits] = useState<Record<string, { asignado: string; horario: string }>>({})
   const [savingId, setSavingId] = useState<string | null>(null)
 
@@ -1727,17 +1730,27 @@ export default function Captacion() {
       .order('created_at', { ascending: false })
     // Sin `avisarError`: esto corre cada 25 s con el refresco automático y un
     // fallo no puede levantar un alert() encima de quien está trabajando.
-    if (error) console.error('[No se pudieron cargar las visitas]', error)
+    // Si falla se deja lo que había: una lista vaciada diría «no hay visitas».
+    const sinLeer = (fallo: NonNullable<typeof error>) => {
+      console.error('[No se pudieron cargar las visitas]', fallo)
+      setLoadingVisitas(false)
+      setVisitasFallo(true)
+      return fallo
+    }
+    if (error) return sinLeer(error)
     const visitasArr = (vs as Visita[]) || []
 
     const leadIds = [...new Set(visitasArr.map(v => v.lead_id).filter((x): x is string => !!x))]
     let leadsMap: Record<string, Lead> = {}
     if (leadIds.length) {
-      const { data: ls } = await supabase
+      const { data: ls, error: errLeads } = await supabase
         .from('leads')
         // `cerrado_en` no es para pintarlo: es el filtro de abajo.
         .select('id, nombre, wa_phone, comuna, intencion, presupuesto, plazo, brief, score, cerrado_en')
         .in('id', leadIds)
+      // Sin sus leads las visitas saldrían sin nombre, y las de gestiones ya
+      // cerradas volverían a la lista de pendientes.
+      if (errLeads) return sinLeer(errLeads)
       for (const l of (ls as Lead[]) || []) leadsMap[l.id] = l
     }
 
@@ -1773,8 +1786,8 @@ export default function Captacion() {
     setLoadingVisitas(false)
     // La tarjeta de métricas «Visitas» cuenta estas mismas listas, así que
     // también tiene que saber cuándo la lectura falló y no pintar un cero.
-    setVisitasFallo(!!error)
-    return error
+    setVisitasFallo(false)
+    return null
   }, [])
 
   // Recarga los leads sin tocar loadingLeads, para no disparar el indicador
@@ -1787,7 +1800,8 @@ export default function Captacion() {
       .limit(100)
     // Este `error` no se recogía. La lista se quedaba con los leads viejos y
     // nada lo decía — ni siquiera la consola.
-    if (errLeads) { console.error('[No se pudieron cargar los leads]', errLeads); return errLeads }
+    if (errLeads) { console.error('[No se pudieron cargar los leads]', errLeads); setLeadsFallo(true); return errLeads }
+    setLeadsFallo(false)
     const filas = (data as Lead[]) || []
     setLeads(filas)
 
@@ -1946,12 +1960,16 @@ export default function Captacion() {
   }, [])
 
   const loadNotifConfig = useCallback(async () => {
-    const { data } = await supabase
+    // `maybeSingle`: que la fila no exista no es un fallo, vale el predeterminado.
+    const { data, error } = await supabase
       .from('config')
       .select('valor')
       .eq('clave', 'notificar_leads')
-      .single()
-    setNotifValue((data?.valor as NotifValue) || 'todos')
+      .maybeSingle()
+    if (error) console.error('[No se pudo leer la configuración de notificaciones]', error)
+    // Sin lectura no se marca ninguna opción: se leería como la guardada.
+    setNotifValue(error ? null : (data?.valor as NotifValue) || 'todos')
+    setNotifFallo(!!error)
   }, [])
 
   const loadAll = useCallback(() => { loadVisitas(); loadLeads(); loadMetrics() }, [loadVisitas, loadLeads, loadMetrics])
@@ -2240,7 +2258,9 @@ export default function Captacion() {
       <div style={{ maxWidth: 1100, margin: '0 auto', padding: '32px 24px', display: 'flex', flexDirection: 'column', gap: 24 }}>
 
         {/* ── Interruptor de notificaciones ──────────────────────────────── */}
-        <NotifToggle value={notifValue} onChange={saveNotifConfig} saving={savingNotif} />
+        {notifFallo
+          ? <EsperaLectura fallo que="la configuración de notificaciones" porque="No se muestra ninguna opción para no dar por activa una que puede no serlo." onReintentar={loadNotifConfig} />
+          : <NotifToggle value={notifValue} onChange={saveNotifConfig} saving={savingNotif} />}
 
         {/* ── ORDEN DE LA PÁGINA: lo accionable primero ─────────────────────
             Estaba al revés. Arriba iban las métricas, después las dos secciones
@@ -2270,10 +2290,12 @@ export default function Captacion() {
               </div>
             </div>
 
+            {leadsFallo && <AvisoLectura lista="de leads" que="leads" hayDatos={leads.length > 0} onReintentar={loadLeads} />}
+
             {loadingLeads && leads.length === 0 ? (
               <SeccionVacia>Cargando leads…</SeccionVacia>
             ) : filteredLeads.length === 0 ? (
-              <SeccionVacia>No hay leads para este filtro.</SeccionVacia>
+              <SeccionVacia>{leadsFallo && leads.length === 0 ? 'La lista no se pudo cargar.' : 'No hay leads para este filtro.'}</SeccionVacia>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {filteredLeads.map(l => (
@@ -2300,10 +2322,11 @@ export default function Captacion() {
           {/* ── Sección 2: Visitas por confirmar ─────────────────────────── */}
           <section>
             <h2 className="text-sdm-xl" style={{ fontWeight: 700, color: COLORS.navy, marginBottom: 16 }}>Visitas por confirmar</h2>
+            {visitasFallo && <AvisoLectura lista="de visitas" que="visitas" hayDatos={visitas.length + confirmadas.length > 0} onReintentar={loadVisitas} />}
             {loadingVisitas && visitas.length === 0 ? (
               <SeccionVacia>Cargando visitas…</SeccionVacia>
             ) : visitas.length === 0 ? (
-              <SeccionVacia>No hay visitas pendientes por confirmar.</SeccionVacia>
+              <SeccionVacia>{visitasFallo ? 'La lista no se pudo cargar.' : 'No hay visitas pendientes por confirmar.'}</SeccionVacia>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(380px, 100%), 1fr))', gap: 16 }}>
                 {visitas.map(v => (
@@ -2333,7 +2356,7 @@ export default function Captacion() {
             {loadingVisitas && confirmadas.length === 0 ? (
               <SeccionVacia>Cargando visitas…</SeccionVacia>
             ) : confirmadas.length === 0 ? (
-              <SeccionVacia>No hay visitas confirmadas por realizar.</SeccionVacia>
+              <SeccionVacia>{visitasFallo ? 'La lista no se pudo cargar.' : 'No hay visitas confirmadas por realizar.'}</SeccionVacia>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(380px, 100%), 1fr))', gap: 16 }}>
                 {confirmadas.map(v => (

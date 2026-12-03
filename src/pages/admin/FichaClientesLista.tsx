@@ -2,6 +2,7 @@ import { useState, useEffect, useId, useRef, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Plus, Trash2, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { AvisoLectura } from '@/components/admin/AvisoLectura'
 import { useDialogoModal } from '@/hooks/useDialogoModal'
 import { useBloquearScroll } from '@/hooks/useBloquearScroll'
 import { avisarError } from '@/lib/errores'
@@ -63,13 +64,17 @@ export default function FichaClientesLista() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [guardado, avisarGuardado] = useGuardado()
 
+  const [falloLectura, setFalloLectura] = useState(false)
+
   const load = async () => {
     setLoading(true)
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('ficha_clientes')
       .select('*, ficha_propiedades(id)')
       .order('created_at', { ascending: false })
-    setClientes((data as Cliente[]) || [])
+    if (error) console.error('[No se pudo leer la lista de clientes]', error)
+    else setClientes((data as Cliente[]) || [])
+    setFalloLectura(!!error)
     setLoading(false)
   }
 
@@ -157,8 +162,11 @@ export default function FichaClientesLista() {
 
       {/* Content */}
       <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px' }}>
+        {falloLectura && !loading && <AvisoLectura lista="de clientes" que="clientes" hayDatos={clientes.length > 0} onReintentar={load} />}
         {loading ? (
           <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)', fontStyle: 'italic' }}>Cargando clientes…</div>
+        ) : falloLectura && clientes.length === 0 ? (
+          <div className="text-sdm-base" style={{ textAlign: 'center', padding: '60px 0', color: 'var(--muted)', fontStyle: 'italic' }}>La lista no se pudo cargar.</div>
         ) : clientes.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '80px 0' }}>
             <div className="text-sdm-base" style={{ color: 'var(--muted)', marginBottom: 20 }}>Todavía no hay clientes. Crea el primero para armarle una ficha.</div>

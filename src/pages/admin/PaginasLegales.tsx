@@ -9,6 +9,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { SaveBtn, Guardado } from '@/components/admin/acciones'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
+import { EsperaLectura } from '@/components/admin/AvisoLectura'
 
 const LEGAL_PAGES: { slug: string; label: string; ruta: string }[] = [
   { slug: 'politica-de-privacidad',   label: 'Política de Privacidad',   ruta: '/politica-de-privacidad' },
@@ -21,20 +22,30 @@ export default function PaginasLegales() {
   const active = LEGAL_PAGES.find(p => p.slug === activeSlug) || LEGAL_PAGES[0]
 
   const [contenido, setContenido] = useState('')
-  const [loading, setLoading] = useState(true)
+  // Cada lectura es una página y un intento. Hasta que haya una buena del pedido
+  // actual no hay editor ni «Guardar»: se guardaría vacío, o con el texto de la
+  // página anterior, encima de la elegida.
+  const [intento, setIntento] = useState(0)
+  const pedido = `${activeSlug}#${intento}`
+  const [leido, setLeido] = useState({ pedido: '', fallo: false })
+  const lectura = leido.pedido !== pedido ? 'cargando' : leido.fallo ? 'fallo' : 'lista'
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    setLoading(true); setSaved(false); setError('')
+    // `vigente`: una respuesta que llega después de cambiar de página no es de esta.
+    let vigente = true
+    setSaved(false); setError(''); setLeido({ pedido: '', fallo: false })
     supabase.from('paginas_legales').select('contenido').eq('slug', activeSlug).maybeSingle()
       .then(({ data, error }) => {
-        if (error) setError('No se pudo cargar el contenido: ' + error.message)
+        if (!vigente) return
+        if (error) console.error('[No se pudo leer la página legal]', error)
         else setContenido(data?.contenido || '')
-        setLoading(false)
+        setLeido({ pedido, fallo: !!error })
       })
-  }, [activeSlug])
+    return () => { vigente = false }
+  }, [activeSlug, pedido])
 
   const save = async () => {
     setSaving(true); setError(''); setSaved(false)
@@ -54,7 +65,7 @@ export default function PaginasLegales() {
         <h2 className="font-serif font-light text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Páginas Legales</h2>
         <div className="flex items-center gap-4">
           <Guardado visible={saved} />
-          <SaveBtn onClick={save} loading={saving} />
+          {lectura === 'lista' && <SaveBtn onClick={save} loading={saving} />}
         </div>
       </div>
 
@@ -77,8 +88,8 @@ export default function PaginasLegales() {
         <p className="text-sdm-sm" style={{ color: 'var(--muted)', marginBottom: 20, lineHeight: 1.7 }}>
           Este texto se muestra públicamente en <code>{active.ruta}</code>. Usa los títulos (H2) para separar las secciones, igual que en el resto del sitio.
         </p>
-        {loading
-          ? <p className="text-sdm-base" style={{ color: 'var(--muted)' }}>Cargando…</p>
+        {lectura !== 'lista'
+          ? <EsperaLectura fallo={lectura === 'fallo'} que={`el texto de ${active.label}`} porque="El editor no se muestra para no guardar encima de lo que está publicado." onReintentar={() => setIntento(n => n + 1)} />
           : <RichTextEditor key={activeSlug} value={contenido} onChange={setContenido} />}
       </div>
     </div>

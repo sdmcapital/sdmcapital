@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { subirImagen } from '@/lib/subirImagen'
 import { usePointerSort } from '@/components/admin/useDragSort'
 import { Field } from '@/components/admin/campos'
+import { AvisoLectura, EsperaLectura } from '@/components/admin/AvisoLectura'
 
 type Agente = { id: string; nombre: string; telefono: string | null; correo: string | null }
 
@@ -75,6 +76,8 @@ export default function FichaClienteEditar() {
   const navigate = useNavigate()
 
   const [loading, setLoading] = useState(true)
+  const [falloFicha, setFalloFicha] = useState(false)
+  const [intento, setIntento] = useState(0)
   const [agentes, setAgentes] = useState<Agente[]>([])
   const [agenteId, setAgenteId] = useState('')
   const [form, setForm] = useState<FormState>({
@@ -99,11 +102,14 @@ export default function FichaClienteEditar() {
   }, [])
 
   // Load agentes
-  useEffect(() => {
-    if (!authed) return
-    supabase.from('sdm_agentes').select('id,nombre,telefono,correo').eq('activo', true).order('nombre')
-      .then(({ data }) => setAgentes((data as Agente[]) || []))
-  }, [authed])
+  const [falloAgentes, setFalloAgentes] = useState(false)
+  const cargarAgentes = () => supabase.from('sdm_agentes').select('id,nombre,telefono,correo').eq('activo', true).order('nombre')
+    .then(({ data, error }) => {
+      if (error) console.error('[No se pudo leer la lista de asesores]', error)
+      else setAgentes((data as Agente[]) || [])
+      setFalloAgentes(!!error)
+    })
+  useEffect(() => { if (authed) cargarAgentes() }, [authed])
 
   // Load ficha data
   useEffect(() => {
@@ -111,7 +117,12 @@ export default function FichaClienteEditar() {
     const load = async () => {
       setLoading(true)
       const { data, error } = await supabase.from('ficha_propiedades').select('*').eq('id', fichaId).single()
-      if (error || !data) { setLoading(false); return }
+      if (error || !data) {
+        // Sin la ficha no hay formulario: vacío, «Guardar» borraría datos y fotos.
+        console.error('[No se pudo leer la ficha]', error)
+        setFalloFicha(true); setLoading(false); return
+      }
+      setFalloFicha(false)
       const d = data as {
         tipo: string | null; operacion: string | null; direccion: string | null
         precio_uf: number | null; sup_util: number | null; sup_total: number | null
@@ -142,7 +153,7 @@ export default function FichaClienteEditar() {
       setLoading(false)
     }
     load()
-  }, [authed, fichaId])
+  }, [authed, fichaId, intento])
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm(f => ({ ...f, [k]: e.target.value }))
@@ -261,9 +272,11 @@ export default function FichaClienteEditar() {
         </div>
       </div>
 
-      {loading ? (
-        <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <span className="text-sdm-base" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Cargando ficha…</span>
+      {loading || falloFicha ? (
+        <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 24px' }}>
+          <div style={{ maxWidth: 860, width: '100%', textAlign: 'center' }}>
+            <EsperaLectura fallo={!loading} que="la ficha" porque="El formulario no se muestra para no guardar encima de sus datos y fotos." onReintentar={() => setIntento(n => n + 1)} />
+          </div>
         </div>
       ) : (
         <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px 80px' }}>
@@ -315,6 +328,7 @@ export default function FichaClienteEditar() {
           {/* Contacto SDM */}
           <SCard title="Contacto SDM Capital">
             <div style={{ marginBottom: 20 }}>
+              {falloAgentes && <AvisoLectura lista="de asesores" que="asesores" hayDatos={agentes.length > 0} onReintentar={cargarAgentes} />}
               <Field label="Seleccionar asesor guardado">
                 <select value={agenteId} onChange={e => {
                   const id = e.target.value
