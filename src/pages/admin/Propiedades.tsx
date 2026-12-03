@@ -735,16 +735,30 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     })
   }
 
+  // Si el formulario abierto tocó «Estado de publicación». Pausar y activar se
+  // hace también desde la lista, con el formulario abierto: un `activo` que el
+  // formulario no editó no viaja en el UPDATE, o desharía ese cambio.
+  const activoEditado = useRef(false)
+
+  // El selector del formulario abierto sigue a la lista mientras no se haya tocado.
+  const reflejarActivo = (id: string, activo: boolean) =>
+    setEditing(v => v && v.id === id && !activoEditado.current ? { ...v, activo } : v)
+
   const toggleActivo = async (p: Propiedad) => {
     const isCurrentlyActive = p.activo !== false
     const newVal = !isCurrentlyActive
     setItems(prev => prev.map(item => item.id === p.id ? { ...item, activo: newVal } : item))
+    reflejarActivo(p.id, newVal)
     const { error } = await supabase.from('propiedades').update({ activo: newVal }).eq('id', p.id)
     // El cambio se pinta antes de confirmar; si la base lo rechaza hay que
     // devolver el interruptor a donde estaba o la pantalla queda mintiendo.
     if (avisarError('No se pudo cambiar la visibilidad de la propiedad', error)) {
       setItems(prev => prev.map(item => item.id === p.id ? { ...item, activo: isCurrentlyActive } : item))
+      reflejarActivo(p.id, isCurrentlyActive)
+      return
     }
+    // Otra vez: el formulario pudo abrirse mientras la escritura iba en camino.
+    reflejarActivo(p.id, newVal)
   }
 
   const { items: dragged, arrastrando, filaProps, manijaProps } = useDragSort(items, async (reordered) => {
@@ -824,11 +838,6 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     if (avisarError('No se pudo eliminar la propiedad', error)) return
     load()
   }
-
-  // Si el formulario abierto tocó «Estado de publicación». Pausar y activar se
-  // hace también desde la lista, con el formulario abierto: un `activo` que el
-  // formulario no editó no viaja en el UPDATE, o desharía ese cambio.
-  const activoEditado = useRef(false)
 
   // Dirección escrita y todavía sin confirmar en el mapa. Guardar en ese punto
   // la perdería en silencio, así que `save()` espera.
