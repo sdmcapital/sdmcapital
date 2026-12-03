@@ -9222,3 +9222,15 @@ contra Google real con Supabase simulado, baterías anteriores 42/42, 13/13, 27/
 - **Revisar en producción:** showcases, artículos del blog, fotos y logos de Equipo y Asociados, y registros que
   pudieron quedar revertidos antes de estos arreglos.
 - El entorno Preview mantiene el binding de R2 y usa datos reales.
+
+### 2026-12-03 (5) — Sugerencias por país y mapa sin coordenadas; sale a producción todo desde (4)
+
+- **Sugerencias de dirección:** Google aplica **solo los cinco primeros** países de `componentRestrictions` y descarta el
+  resto sin error; la lista tenía seis, así que Argentina nunca dio sugerencias. Ahora se limitan al **País de la ficha**
+  (tabla `PAISES` en `MapPicker.tsx`); si no se reconoce, sin restricción. Cierra el abierto de Paraguay.
+- **Ficha pública sin coordenadas:** sigue mostrando el mapa aproximado de lo que Google ubique; **si no devuelve nada,
+  la sección no se dibuja**, en vez del centro de Santiago. (`70eb08c` la ocultaba siempre y quedó revertido.)
+
+**Verificado** en Chromium: sugerencias y fichas contra Google real sin escribir en la base, mapa 5 de 5 simulado,
+baterías anteriores 34/34, 42/42, 13/13, 27/27 y 71/71, lint, typecheck y `vite build`. Sale a producción en el deploy
+que sigue a esta entrada, junto con lo de (4). Sin validación visual previa en preview.
