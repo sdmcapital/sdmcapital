@@ -9234,3 +9234,30 @@ contra Google real con Supabase simulado, baterías anteriores 42/42, 13/13, 27/
 **Verificado** en Chromium: sugerencias y fichas contra Google real sin escribir en la base, mapa 5 de 5 simulado,
 baterías anteriores 34/34, 42/42, 13/13, 27/27 y 71/71, lint, typecheck y `vite build`. Sale a producción en el deploy
 que sigue a esta entrada, junto con lo de (4). Sin validación visual previa en preview.
+
+### 2026-12-03 (6) — Admin: 0 filas, lecturas fallidas y división de `Propiedades.tsx`
+
+**Commiteado y pusheado, SIN deploy:** lo valida Víctor y se despliega después. Producción sigue en `9232fd2c`.
+
+- `6f5fb18` — Equipo, Asociados y Blog guardan y reordenan con `.select('id')`: 0 filas avisa y no cierra el formulario.
+- `9aaccc6` — barrido de lecturas del admin. Listas: aviso con «Reintentar» y el vacío dice que no se cargó.
+  Decidido por Víctor: **Contenido, Rental, Vende, Páginas Legales y editar ficha no dibujan el formulario sin una
+  lectura buena** (antes guardaban textos de fábrica o vacíos encima de lo real), y **la ficha impresa no dibuja
+  documento ni botón de imprimir**. De paso: Páginas Legales, cambiando dos veces rápido, guardaba el texto de una
+  página en otra.
+- `274b602` — `Propiedades.tsx` dividido, refactor puro: 1.480 → 207 líneas; piezas en
+  `src/components/admin/propiedades/`.
+
+**Verificado** en Chromium con Supabase simulado: puntos 1 y 2, casos nuevos 13/13 y 36/36 (antes 8 y 14). División:
+34/34, 5/5, 42/42, 13/13, 27/27 y 71/71 antes y después, y un recorrido de 15 pasos con HTML, escrituras y avisos
+idénticos. Lint, typecheck y `vite build`. Falta la validación visual.
+
+**Abiertos:**
+- `useContenido` (hook del sitio público) ignora el `error`. En el admin solo afecta a Propiedades: si falla, no sale
+  el aviso de que el orden manual no se está aplicando. No se tocó.
+- Siguen sin `.select()` (0 filas cuenta como éxito): pausar y reordenar en Propiedades, y escrituras de otros paneles
+  (cotizaciones, tarjetas, agentes, fichas de cliente, captación, showcase).
+- Los dos `storage.remove` de fichas de cliente no recogen el error.
+- Código muerto que el refactor movió tal cual: `compressImage` en `PropImageManager`, y la píldora `Guardado` de
+  Propiedades, que nunca se activa.
+- Siguen los de (4): revisar en producción lo que pudo quedar revertido; Preview usa datos reales.
