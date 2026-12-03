@@ -9237,7 +9237,10 @@ que sigue a esta entrada, junto con lo de (4). Sin validación visual previa en 
 
 ### 2026-12-03 (6) — Admin: 0 filas, lecturas fallidas y división de `Propiedades.tsx`
 
-**Commiteado y pusheado, SIN deploy:** lo valida Víctor y se despliega después. Producción sigue en `9232fd2c`.
+**En producción:** deploy `fd165289` (`fd165289-cbae-4e89-8dd9-b3c7a75d3fcf`) desde `7305251`, aprobado por Víctor.
+**Rollback disponible:** `9232fd2c` (`9232fd2c-1dd1-42df-a31b-7be1fd5ad74c`, desde `21676ac`), desde el panel de
+Cloudflare Pages. `AdminPage-ByMr7J0h.js` responde 200 `application/javascript`; el primer curl, recién desplegado,
+trajo `text/html` por propagación. Sitemap sin cambios en el build.
 
 - `6f5fb18` — Equipo, Asociados y Blog guardan y reordenan con `.select('id')`: 0 filas avisa y no cierra el formulario.
 - `9aaccc6` — barrido de lecturas del admin. Listas: aviso con «Reintentar» y el vacío dice que no se cargó.
@@ -9253,8 +9256,10 @@ que sigue a esta entrada, junto con lo de (4). Sin validación visual previa en 
 idénticos. Lint, typecheck y `vite build`. Falta la validación visual.
 
 **Abiertos:**
-- `useContenido` (hook del sitio público) ignora el `error`. En el admin solo afecta a Propiedades: si falla, no sale
-  el aviso de que el orden manual no se está aplicando. No se tocó.
+- Cerrado por decisión de Víctor: `useContenido` (hook del sitio público) sigue ignorando el `error`. En el admin solo
+  afecta a Propiedades: si falla, no sale el aviso de que el orden manual no se está aplicando.
+- **Revisar en producción:** que las tres Páginas Legales tengan cada una su propio texto; hasta `fd165289` se podían
+  cruzar al cambiar de página.
 - Siguen sin `.select()` (0 filas cuenta como éxito): pausar y reordenar en Propiedades, y escrituras de otros paneles
   (cotizaciones, tarjetas, agentes, fichas de cliente, captación, showcase).
 - Los dos `storage.remove` de fichas de cliente no recogen el error.
