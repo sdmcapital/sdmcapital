@@ -201,15 +201,39 @@ export function usePointerSort<T>(
   return { arrastrando, filaProps, manijaProps }
 }
 
+// Filas frescas en el orden local: las que ya no vienen se sacan y las nuevas van
+// al final.
+function conOrdenLocal<T extends { id: string }>(locales: T[], frescas: T[]): T[] {
+  const porId = new Map(frescas.map(f => [f.id, f]))
+  const vistas = new Set(locales.map(l => l.id))
+  return [...locales.flatMap(l => porId.get(l.id) ?? []), ...frescas.filter(f => !vistas.has(f.id))]
+}
+
 export function useDragSort<T extends { id: string }>(initialItems: T[], onReorder: (items: T[]) => void) {
   const [items, setItems] = useState<T[]>(initialItems)
 
-  // `key` es el disparador a propósito: resincronizar solo cuando cambia el
-  // CONTENIDO de la lista, no su identidad de array.
-  const key = initialItems.map(i => i.id + (i as Record<string,unknown>).activo + (i as Record<string,unknown>).estado).join(',')
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- con `initialItems` en el array el efecto corre en cada render del padre, porque el padre construye un array nuevo cada vez; ese `setItems` pisaría el orden que el usuario acaba de dejar arrastrando y todavía no se ha guardado.
-  useEffect(() => { setItems(initialItems) }, [key])
+  // La copia local se rehace cada vez que el padre entrega un array nuevo, o
+  // sea cada vez que su estado cambia: al recargar de la base, al pausar, al
+  // borrar. Antes solo se rehacía si cambiaban los ids, `activo` o `estado`,
+  // así que después de editar un título o un precio la lista seguía con la fila
+  // vieja, «Editar» abría esa fila y el guardado siguiente revertía el anterior.
+  //
+  // REQUISITO PARA QUIEN LO USE: `initialItems` tiene que ser estable entre
+  // renders (un `useState` o un `useMemo`). Un array construido en el render
+  // —`items.filter(...)` escrito en la llamada— haría correr el efecto en cada
+  // pasada: pisaría el orden recién arrastrado y no pararía de re-renderizar.
+  // Hoy lo usan Propiedades, Equipo y Asociados, y los tres pasan su estado.
+  //
+  // CON EL PUNTERO ARRASTRANDO NO SE TOMA EL ORDEN DEL PADRE, SOLO SUS DATOS. Una
+  // recarga que llega en mitad del arrastre devolvería las filas a su sitio, y
+  // como el hook sigue moviendo por índice, el paso siguiente movería otra fila.
+  const enArrastre = useRef(false)
+  useEffect(() => {
+    const arrastra = enArrastre.current
+    setItems(locales => arrastra ? conOrdenLocal(locales, initialItems) : initialItems)
+  }, [initialItems])
 
   const { arrastrando, filaProps, manijaProps } = usePointerSort(items, setItems, onReorder)
+  enArrastre.current = arrastrando !== null
   return { items, setItems, arrastrando, filaProps, manijaProps }
 }

@@ -9085,3 +9085,31 @@ Cloudflare de AMA Tours**, `scripts/deploy.sh` de BookFindería). Hoy no se toca
    migración: hoy `20261103001000` ya existía en el remoto y hubo que usar `…001800`;
    mirar `supabase migration list --linked` antes de elegir timestamp.
 4. Verificar sin el `prebuild`: `npm run lint && npm run typecheck && npx vite build`.
+
+### 2026-12-03 (1) — Admin: la lista desactualizada tras guardar sobreescribía con datos viejos
+
+**Síntoma reportado en producción:** al editar una propiedad varias veces se perdían cambios. **Causa:** después de
+guardar, la lista del panel no se refrescaba (`useDragSort` solo resincronizaba si cambiaban los ids, `activo` o
+`estado`), «Editar» abría la fila vieja y, como el guardado manda el formulario entero, el siguiente revertía el
+anterior. Un solo guardado con varios campos no perdía nada. Equipo y Asociados usan el mismo hook.
+
+**Cuatro arreglos** (`useDragSort.ts`, `Propiedades.tsx`):
+(1) `useDragSort` resincroniza con cada array nuevo del padre, sin el `eslint-disable`. **Con un arrastre en curso toma
+los datos y conserva el orden local**: sin eso, la recarga de un guardado que llegaba con el puntero apretado revertía
+el arrastre y guardaba un orden equivocado. **`initialItems` tiene que ser estable entre renders** (estado o memo).
+(2) «Editar» relee la propiedad por id antes de abrir; las respuestas atrasadas se descartan.
+(3) El UPDATE no manda `orden`, `destacada`, `internacional`, `created_at` ni `updated_at`, y lleva `.select()`: 0 filas
+ya no cuenta como éxito.
+(4) `key` del formulario por id y número de apertura: el editor de descripción ya no arrastra el texto de la anterior.
+
+**Verificado** con los tres paneles reales contra un Supabase simulado en Chromium y WebKit (arrastre con ratón; el
+táctil no se probó), lint, typecheck y `vite build`, y validación visual en el admin. **Commiteado, sin desplegar a
+esta fecha.**
+
+**Abiertos:**
+- Cambiar de propiedad con una subida en curso deja el archivo en la segunda (comprobado con un dossier; las fotos
+  tienen el mismo patrón). La `key` no lo evita.
+- Pausar desde la lista con el formulario abierto se revierte al guardar.
+- La dirección escrita a mano sin elegir sugerencia no se guarda (`MapPicker`); la fecha de entrega vacía muestra «2026».
+- **Revisar en producción** las propiedades, miembros y asociados editados varias veces sin recargar: pueden haber
+  quedado con valores revertidos.

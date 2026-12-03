@@ -424,6 +424,13 @@ const upload = async (files: FileList) => {
   )
 }
 
+// Columnas que el formulario NO edita, y que por eso no viajan en el UPDATE.
+// El borrador es la fila entera, así que mandarlas devolvería a la base el valor
+// que tenían al abrir: un guardado desharía un reordenamiento hecho con el
+// formulario abierto, o un `destacada` puesto desde otro lado. `updated_at` la
+// pone la base sola.
+const FUERA_DEL_UPDATE = ['orden', 'destacada', 'internacional', 'created_at', 'updated_at'] as const
+
 // ─── PROPIEDADES ──────────────────────────────────────────────────────────────
 // ─── Ver la ficha publicada ───────────────────────────────────────────────────
 //
@@ -631,6 +638,12 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   // justo encima de la lista que se acaba de actualizar.
   const botonNueva = useRef<HTMLButtonElement>(null)
   const [editing, setEditing]     = useState<Partial<Propiedad> | null>(null)
+  // Cuántas veces se abrió el formulario. Va en su `key` junto al id.
+  const [apertura, setApertura]   = useState(0)
+  // Turno de la última petición de abrir o cerrar. «Editar» consulta la base
+  // antes de abrir: si mientras tanto se pidió otra propiedad, o se canceló, la
+  // respuesta atrasada se descarta.
+  const turnoApertura             = useRef(0)
   const [saving, setSaving]       = useState(false)
   // UN SOLO ESTADO PARA LAS DOS MITADES DEL ORDEN, y no dos `useState`.
   //
@@ -767,8 +780,31 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     load()
   }
 
-  const startEdit = (p: Propiedad) => {
-    setEditing({
+  const abrirFormulario = (borrador: Partial<Propiedad>) => {
+    setApertura(n => n + 1)
+    setEditing(borrador)
+  }
+
+  const cerrarFormulario = () => {
+    turnoApertura.current += 1
+    setEditing(null)
+  }
+
+  // El formulario se abre con la fila LEÍDA AHORA de la base, no con la de la
+  // lista: la lista puede ser anterior a un guardado hecho en otra pestaña o por
+  // otra persona, y el guardado reescribe todos los campos del formulario.
+  const startEdit = async (fila: Propiedad) => {
+    const turno = ++turnoApertura.current
+    const { data, error } = await supabase.from('propiedades').select('*').eq('id', fila.id).maybeSingle()
+    if (turno !== turnoApertura.current) return
+    if (avisarError('No se pudo abrir la propiedad', error)) return
+    if (!data) {
+      alert('Esta propiedad ya no existe. Se va a actualizar la lista.')
+      load()
+      return
+    }
+    const p = data as Propiedad
+    abrirFormulario({
       ...p,
       activo:               p.activo !== false,
       bono_pie:             !!p.bono_pie,
@@ -812,12 +848,26 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
       // Solo dígitos y sin ceros iniciales (formato wa.me); vacío ⇒ NULL ⇒ el número global del sitio.
       whatsapp_numero:     (editing.whatsapp_numero || '').replace(/\D/g, '').replace(/^0+/, '') || null,
     }
-    const { error } = editing.id
-      ? await supabase.from('propiedades').update(payload).eq('id', editing.id)
+    const cambios: Record<string, unknown> = { ...payload }
+    for (const columna of FUERA_DEL_UPDATE) delete cambios[columna]
+
+    // El `.select()` del UPDATE es lo que permite distinguir «guardado» de «no
+    // tocó ninguna fila»: sin él, PostgREST responde sin error en los dos casos.
+    const { data, error } = editing.id
+      ? await supabase.from('propiedades').update(cambios).eq('id', editing.id).select('id')
       : await supabase.from('propiedades').insert([{ ...payload, imagenes: editing.imagenes || [], destacada: false, internacional: false, a_consultar: editing.a_consultar || false }])
 
     setSaving(false)
     if (avisarError('No se pudo guardar la propiedad', error)) return
+    if (editing.id && !data?.length) {
+      console.error('[No se pudo guardar la propiedad] el UPDATE no afectó ninguna fila', editing.id)
+      alert(
+        'No se pudo guardar la propiedad.\n\n' +
+        'No se guardó ningún cambio: puede que la propiedad se haya eliminado o que tu sesión ya no tenga permiso. ' +
+        'Lo que escribiste sigue en el formulario.'
+      )
+      return
+    }
 
     setGuardadaOk(true)
     setEditing(null)
@@ -830,7 +880,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
     <div>
       <div className="flex flex-col items-start gap-3 mb-4 lg:flex-row lg:items-center lg:justify-between lg:gap-0">
         <div className="flex items-center gap-4"><h2 className="font-serif font-light text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Propiedades</h2><Guardado visible={guardado} /></div>
-        <button ref={botonNueva} className="btn-green" onClick={() => setEditing(blank())}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nueva propiedad</button>
+        <button ref={botonNueva} className="btn-green" onClick={() => { turnoApertura.current += 1; abrirFormulario(blank()) }}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nueva propiedad</button>
       </div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <p className="text-sdm-sm" style={{ color: 'var(--muted)' }}>
@@ -872,8 +922,14 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
 
           `--admin-header-h` lo declara `AdminPage` en su div raíz, así que la
           variable resuelve por herencia desde acá. */}
+      {/* LA `key` REMONTA EL FORMULARIO AL CAMBIAR DE PROPIEDAD. El editor de
+          descripción y el mapa toman su valor solo al montarse: sin remontar,
+          pasar de una propiedad a otra dejaba en pantalla el texto de la
+          primera, y al escribir ahí se guardaba en la segunda. `apertura` hace
+          lo mismo al volver a pulsar «Editar» sobre la que ya está abierta,
+          donde el id no cambia pero los datos se acaban de releer. */}
       {editing && (
-        <div id="prop-edit-form" className="bg-white border border-[var(--border)] p-8 mb-10 rounded-sm"
+        <div key={`${editing.id ?? 'nueva'}-${apertura}`} id="prop-edit-form" className="bg-white border border-[var(--border)] p-8 mb-10 rounded-sm"
           style={{ scrollMarginTop: 'var(--admin-header-h, 80px)' }}>
           {/* El enlace va junto al título del formulario: editando es cuando
               más se quiere comprobar cómo quedó. En una propiedad nueva no se
@@ -1161,7 +1217,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
 
           <div className="flex gap-3">
             <SaveBtn onClick={save} loading={saving} />
-            <button onClick={() => setEditing(null)} className="btn-primary" style={{ background: 'var(--muted)' }}>Cancelar</button>
+            <button onClick={cerrarFormulario} className="btn-primary" style={{ background: 'var(--muted)' }}>Cancelar</button>
           </div>
         </div>
       )}
