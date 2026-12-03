@@ -9156,3 +9156,42 @@ respondía 500. Se agregó por API `IMAGENES → sdm-imagenes`; Production no se
   filas movidas o borradas.
 - Siguen los otros tres abiertos de la entrada (1): pausar con el formulario abierto, dirección de `MapPicker` y fecha de
   entrega, y revisar registros que pudieron quedar revertidos.
+
+### 2026-12-03 (3) — Admin: las subidas en los demás paneles, `activo` y el error de lectura
+
+**La entrada (2) ya está en producción:** deploy `9986da99`, desde el commit `c469c62`. Donde (2) dice «sin desplegar»,
+quedó superado.
+
+**Preview:** el entorno Preview de `sdmcapitalpage` **tiene el binding de R2** (`IMAGENES → sdm-imagenes`) y **usa datos
+reales**: misma base y mismo bucket que producción. Guardar, borrar o subir en cualquier preview cambia el sitio en vivo.
+
+**`3006e62` — subidas en Equipo, Asociados, Blog y editor de descripción.** Los tres paneles usan
+`useFormularioConSubidas` (`avisosSubida.ts`): actualización funcional, guarda por id y `key` del formulario. La imagen
+insertada en el texto ahora avisa si el editor ya no está, también si la subida falló. `ImageUploader` no cambió de
+firma. Quien use `RichTextEditor` tiene que darle una `key` por registro. A diferencia de las fotos, en la imagen del
+texto A → B → A **no** la inserta: el editor es otro, y avisa.
+- **Defecto aparte, reproducido en Blog:** al pasar de un artículo a otro con el formulario abierto, el editor seguía con
+  el texto del primero y al escribir **se guardaba en el segundo**, sin ninguna subida de por medio.
+
+**`a4b650e` — formulario de Propiedades.** El UPDATE solo lleva `activo` si se tocó «Estado de publicación». `load()`
+recoge el error, conserva la lista, avisa sobre la tabla y ofrece «Reintentar».
+
+**Verificado** con Supabase y `/api/subir` simulados en Chromium y WebKit: paneles y editor 42 de 42 (antes 15), `activo`
+y lectura 13 de 13 (antes 6), baterías de (2) 27 de 27 y de (1) 71 de 71; lint, typecheck y `vite build`.
+**Commiteado, sin desplegar a esta fecha.** Falta la validación visual.
+
+**Abiertos después de esta tanda:**
+- **Decisión pendiente:** la dirección escrita a mano sin elegir sugerencia no se guarda (`MapPicker`). Tampoco se puede
+  borrar vaciando el campo, y mover el pin después guarda la dirección anterior (visto en el código).
+- **Decisión pendiente:** la fecha de entrega vacía muestra «2026» sin guardar nada. Al 2026-12-03 hay 31 proyectos
+  nuevos activos, 27 sin fecha (24 de entrega inmediata y 3 sin etapa).
+- Con el formulario abierto, pausar desde la lista no actualiza su selector: muestra el valor anterior, aunque guardar ya
+  no lo pisa. Si el selector se había tocado antes, al guardar manda el del formulario.
+- Equipo, Asociados y Blog **siguen ignorando el error de lectura**; hay otras lecturas del admin con el mismo patrón.
+- Equipo, Asociados y Blog guardan el objeto entero y sin `.select()` (visto en el código, sin probar): reordenar con el
+  formulario abierto se revertiría al guardar, y 0 filas cuenta como éxito.
+- `PropertyMap`, sin coordenadas, deja el círculo de «ubicación aproximada» en el centro de Santiago aunque el pin se
+  geocodifique (visto en el código). Hoy hay 4 fichas activas sin coordenadas.
+- **Revisar en producción:** showcases con filas movidas o borradas; artículos del blog con el texto o una imagen de
+  otro; fotos y logos cruzados en Equipo y Asociados; registros que pudieron quedar revertidos por la lista vieja.
+- Dos fichas que estaban activas en el sitemap del 2026-11-03 y no el 2026-12-03: falta el resultado de la consulta SQL.
