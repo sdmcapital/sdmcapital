@@ -78,7 +78,7 @@ export default function MapPicker({ address, pais, lat, lng, onUpdate, onPendien
   //
   // NO SE ARREGLA METIENDO LAS DEPENDENCIAS AL ARRAY. `[loaded, showMap,
   // address, lat, lng, onUpdate]` vuelve a correr el efecto en cada tecla de la
-  // dirección, y como `onUpdate` es una flecha inline en `Propiedades.tsx`, en
+  // dirección, y como `onUpdate` es una flecha inline en `FormularioPropiedad.tsx`, en
   // cada render del formulario. El efecto construye un `Map` y un `Marker`
   // nuevos, así que sería recrear el mapa —perdiendo zoom y encuadre— para
   // arreglar un valor.
