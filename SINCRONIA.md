@@ -9195,3 +9195,30 @@ y lectura 13 de 13 (antes 6), baterías de (2) 27 de 27 y de (1) 71 de 71; lint,
 - **Revisar en producción:** showcases con filas movidas o borradas; artículos del blog con el texto o una imagen de
   otro; fotos y logos cruzados en Equipo y Asociados; registros que pudieron quedar revertidos por la lista vieja.
 - Dos fichas que estaban activas en el sitemap del 2026-11-03 y no el 2026-12-03: falta el resultado de la consulta SQL.
+
+### 2026-12-03 (4) — Admin: dirección confirmada en el mapa, y cierre de los abiertos de (3)
+
+**En producción:** `3006e62`, `a4b650e` y `0e2210f`, deploy `a9f13cba`. Las dos fichas que faltaban en el sitemap las
+desactivó Roberto a propósito: cerrado.
+
+**Commiteado, sin push ni deploy a esta fecha:**
+- `900c088` — la dirección escrita a mano se geocodifica al salir del campo y se confirma en el mapa; sin resultado, pin a
+  mano; sin confirmar, «Guardar» no escribe; vaciar el campo borra dirección y coordenadas (`null`). La clave de Maps
+  tiene Geocoding. Ojo: Google contesta «OK» con el centro de la comuna para una calle inexistente; se advierte como
+  aproximada. En la ficha pública el círculo ya sigue al pin.
+- `6e371ca` — sin fecha de entrega, el selector muestra «Seleccionar...».
+- `d650aa3` — el selector de publicación sigue a la lista mientras no se toque.
+- `55d43f4` — Equipo, Asociados y Blog avisan si falla la lectura (`AvisoLectura`); «Orden» ya no revierte el arrastre.
+
+**Verificado** en Chromium: casos nuevos 34 de 34 con Supabase y Google simulados (antes 11), seis casos de dirección
+contra Google real con Supabase simulado, baterías anteriores 42/42, 13/13, 27/27 y 71/71, lint, typecheck y
+`vite build`. Falta la validación visual.
+
+**Abiertos:**
+- El autocompletado de `MapPicker` no incluye Paraguay entre sus países: ahí solo queda la dirección escrita a mano.
+- Ficha sin coordenadas cuya dirección Google no resuelva: el mapa queda en el centro de Santiago.
+- Equipo, Asociados y Blog guardan sin `.select()` (0 filas cuenta como éxito); otras lecturas del admin siguen
+  ignorando el error.
+- **Revisar en producción:** showcases, artículos del blog, fotos y logos de Equipo y Asociados, y registros que
+  pudieron quedar revertidos antes de estos arreglos.
+- El entorno Preview mantiene el binding de R2 y usa datos reales.
