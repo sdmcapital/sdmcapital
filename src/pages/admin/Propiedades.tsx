@@ -1196,7 +1196,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
                     ]} />
                 </Field>
                 <Field label="Fecha estimada de entrega">
-                  <Sel value={editing.fecha_entrega || '2026'}
+                  <Sel value={editing.fecha_entrega || ''}
                     onChange={v => setEditing(p => ({ ...p, fecha_entrega: v }))}
                     options={FECHA_ENTREGA_OPTIONS} />
                 </Field>
