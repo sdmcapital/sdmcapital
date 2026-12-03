@@ -1054,10 +1054,17 @@ export default function PropiedadDetailPage() {
         </div>
       )}
 
-      {/* Mapa: solo con coordenadas guardadas. */}
-      {prop.map_lat != null && prop.map_lng != null && (
+      {/* Mapa */}
+      {(prop.map_address || prop.comuna) && (
         <div className="px-8 lg:px-12 py-10 border-t border-[var(--border)]">
-          <PropertyMap lat={prop.map_lat} lng={prop.map_lng} />
+          <PropertyMap
+            address={prop.map_address}
+            lat={prop.map_lat}
+            lng={prop.map_lng}
+            comuna={prop.comuna}
+            region={prop.region}
+            pais={prop.pais}
+          />
         </div>
       )}
 
