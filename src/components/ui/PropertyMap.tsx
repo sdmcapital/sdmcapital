@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 interface PropertyMapProps {
-  address?: string
-  lat?: number
-  lng?: number
+  address?: string | null
+  lat?: number | null
+  lng?: number | null
   comuna?: string
   region?: string
   pais?: string
@@ -77,6 +77,18 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
     })
     markerRef.current = marker
 
+    // Add circle for approximate area
+    const circle = new window.google.maps.Circle({
+      map,
+      center: defaultCenter,
+      radius: 300,
+      fillColor: '#3DAA6E',
+      fillOpacity: 0.08,
+      strokeColor: '#3DAA6E',
+      strokeOpacity: 0.3,
+      strokeWeight: 1,
+    })
+
     // If no coords, geocode the address
     if (!lat && !lng) {
       // El país sale de la propiedad: «Chile» fijo mandaba «La Colmena, Paraguarí» al Maule.
@@ -88,21 +100,10 @@ export default function PropertyMap({ address, lat, lng, comuna, region, pais }:
           map.setCenter(pos)
           map.setZoom(address ? 15 : 12)
           marker.setPosition(pos)
+          circle.setCenter(pos)
         }
       })
     }
-
-    // Add circle for approximate area
-    new window.google.maps.Circle({
-      map,
-      center: defaultCenter,
-      radius: 300,
-      fillColor: '#3DAA6E',
-      fillOpacity: 0.08,
-      strokeColor: '#3DAA6E',
-      strokeOpacity: 0.3,
-      strokeWeight: 1,
-    })
   }, [loaded, lat, lng, address, comuna, region, pais])
 
   if (error) return null

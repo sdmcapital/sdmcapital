@@ -82,9 +82,9 @@ export interface Propiedad {
   subsidios?: string[]
   activo?: boolean
   orden?: number
-  map_address?: string
-  map_lat?: number
-  map_lng?: number
+  map_address?: string | null
+  map_lat?: number | null
+  map_lng?: number | null
   created_at: string
   updated_at: string
 }

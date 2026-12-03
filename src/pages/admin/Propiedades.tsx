@@ -830,7 +830,12 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
   // formulario no editó no viaja en el UPDATE, o desharía ese cambio.
   const activoEditado = useRef(false)
 
+  // Dirección escrita y todavía sin confirmar en el mapa. Guardar en ese punto
+  // la perdería en silencio, así que `save()` espera.
+  const direccionPendiente = useRef(false)
+
   const abrirFormulario = (borrador: Partial<Propiedad>) => {
+    direccionPendiente.current = false
     activoEditado.current = false
     const n = ++aperturas.current
     formularioAbierto.current = identidadDe(borrador, n)
@@ -884,6 +889,14 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
 
   const save = async () => {
     if (!editing) return
+    if (direccionPendiente.current) {
+      alert(
+        'La dirección escrita todavía no está confirmada.\n\n' +
+        'No se guardó ningún cambio. En «Ubicación en mapa», confirma la ubicación, pon el pin a mano ' +
+        'o descarta lo escrito, y vuelve a guardar.'
+      )
+      return
+    }
     setSaving(true)
     const payload = {
       ...editing,
@@ -1219,7 +1232,9 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
               address={editing.map_address || ''}
               lat={editing.map_lat}
               lng={editing.map_lng}
-              onUpdate={({ address, lat, lng }) => setEditing(p => ({ ...p, map_address: address, map_lat: lat, map_lng: lng }))}
+              // `null` y no `undefined`: lo borrado tiene que viajar en el UPDATE.
+              onUpdate={({ address, lat, lng }) => setEditing(p => ({ ...p, map_address: address || null, map_lat: lat, map_lng: lng }))}
+              onPendiente={pendiente => { direccionPendiente.current = pendiente }}
             />
           </div>
 
