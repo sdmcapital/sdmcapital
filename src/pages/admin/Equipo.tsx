@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Camera, GripVertical, MousePointer2, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import { avisarError } from '@/lib/errores'
+import { avisarError, avisarSinFilas } from '@/lib/errores'
 import type { MiembroEquipo } from '@/types'
 import { Field, Inp, Txa, Chk } from '@/components/admin/campos'
 import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/acciones'
@@ -38,7 +38,8 @@ export default function Equipo() {
   useEffect(() => { load() }, [])
 
   const { items: sorted, arrastrando, filaProps, manijaProps } = useDragSort(items, async (reordered) => {
-    const fallo = (await Promise.all(reordered.map((m, i) => supabase.from('equipo').update({ orden: i + 1 }).eq('id', m.id)))).find(r => r.error)
+    const respuestas = await Promise.all(reordered.map((m, i) => supabase.from('equipo').update({ orden: i + 1 }).eq('id', m.id).select('id')))
+    const fallo = respuestas.find(r => r.error)
     // CORTA ANTES DEL `load()`, igual que Propiedades y Asociados. Un PATCH por
     // fila no es una transacción: si falla a media lista, unas quedan con el
     // orden nuevo y otras con el viejo, y recargar pinta esa mezcla como si
@@ -46,6 +47,10 @@ export default function Equipo() {
     // Sin recargar, la lista se queda como la dejó el arrastre y se puede
     // reintentar soltando otra vez.
     if (avisarError('No se pudo guardar el nuevo orden del equipo', fallo?.error ?? null)) return
+    if (respuestas.some(r => !r.data?.length)) {
+      avisarSinFilas('No se pudo guardar el nuevo orden del equipo', 'Alguna fila no se actualizó: puede que se haya eliminado o que tu sesión ya no tenga permiso. Recarga la página para ver cómo quedó.')
+      return
+    }
     setEditing(v => {
       if (!v?.id || ordenEditado.current) return v
       const n = reordered.findIndex(x => x.id === v.id)
@@ -59,11 +64,15 @@ export default function Equipo() {
     setSaving(true)
     const cambios: Partial<MiembroEquipo> = { ...editing }
     if (!ordenEditado.current) delete cambios.orden
-    const { error } = editing.id
-      ? await supabase.from('equipo').update(cambios).eq('id', editing.id)
+    const { data, error } = editing.id
+      ? await supabase.from('equipo').update(cambios).eq('id', editing.id).select('id')
       : await supabase.from('equipo').insert([{ ...editing, activo: editing.activo !== false, orden: items.length + 1 }])
     setSaving(false)
     if (avisarError('No se pudo guardar el miembro del equipo', error)) return
+    if (editing.id && !data?.length) {
+      avisarSinFilas('No se pudo guardar el miembro del equipo', 'No se guardó ningún cambio: puede que el miembro se haya eliminado o que tu sesión ya no tenga permiso. Lo que escribiste sigue en el formulario.')
+      return
+    }
     avisarGuardado()
     cerrar(); load()
   }

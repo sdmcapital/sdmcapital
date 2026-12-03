@@ -40,3 +40,17 @@ export function avisarError(contexto: string, error: PostgrestError | null): boo
   )
   return true
 }
+
+/**
+ * Registra y avisa un UPDATE que no tocó ninguna fila.
+ *
+ * PostgREST lo responde sin error, igual que uno bueno: para distinguirlos la
+ * consulta tiene que llevar `.select('id')` y quien llama, mirar si volvió algo.
+ *
+ * @param contexto Qué se estaba intentando, en lenguaje del usuario.
+ * @param detalle  Qué quedó sin hacer y qué puede hacer quien lo lee.
+ */
+export function avisarSinFilas(contexto: string, detalle: string) {
+  console.error(`[${contexto}] el UPDATE no afectó ninguna fila`)
+  alert(`${contexto}.\n\n${detalle}`)
+}

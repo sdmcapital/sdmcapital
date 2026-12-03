@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react'
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
-import { avisarError } from '@/lib/errores'
+import { avisarError, avisarSinFilas } from '@/lib/errores'
 import type { BlogPost } from '@/types'
 import { Field, FieldGroup, Inp, Txa, Chk } from '@/components/admin/campos'
 import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/acciones'
@@ -45,11 +45,15 @@ export default function Blog() {
   const save = async () => {
     if (!editing) return
     setSaving(true)
-    const { error } = editing.id
-      ? await supabase.from('blog_posts').update(editing).eq('id', editing.id)
+    const { data, error } = editing.id
+      ? await supabase.from('blog_posts').update(editing).eq('id', editing.id).select('id')
       : await supabase.from('blog_posts').insert([{ ...editing, publicado: editing.publicado || false, destacado: editing.destacado || false }])
     setSaving(false)
     if (avisarError('No se pudo guardar el artículo', error)) return
+    if (editing.id && !data?.length) {
+      avisarSinFilas('No se pudo guardar el artículo', 'No se guardó ningún cambio: puede que el artículo se haya eliminado o que tu sesión ya no tenga permiso. Lo que escribiste sigue en el formulario.')
+      return
+    }
     avisarGuardado()
     cerrar(); load()
   }
