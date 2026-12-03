@@ -13,11 +13,13 @@ import { Field, FieldGroup, Inp, Txa, Chk } from '@/components/admin/campos'
 import { SaveBtn, Badge, Guardado, useGuardado } from '@/components/admin/acciones'
 import { ImageUploader } from '@/components/admin/ImageUploader'
 import { RichTextEditor } from '@/components/admin/RichTextEditor'
+import { useFormularioConSubidas } from '@/components/admin/avisosSubida'
 
 export default function Blog() {
   const [posts, setPosts]     = useState<BlogPost[]>([])
   const [guardado, avisarGuardado] = useGuardado()
-  const [editing, setEditing] = useState<Partial<BlogPost> | null>(null)
+  const { editing, setEditing, abrir, cerrar, recibirSubida, sigueAbierto, clave } =
+    useFormularioConSubidas<Partial<BlogPost>>(p => p.titulo?.trim() || 'el artículo sin título')
   const [saving, setSaving]   = useState(false)
 
   const load = () => supabase.from('blog_posts').select('*').order('created_at', { ascending: false }).then(({ data }) => setPosts(data || []))
@@ -42,18 +44,21 @@ export default function Blog() {
     setSaving(false)
     if (avisarError('No se pudo guardar el artículo', error)) return
     avisarGuardado()
-    setEditing(null); load()
+    cerrar(); load()
   }
 
   return (
     <div>
       <div className="flex flex-col items-start gap-3 mb-8 lg:flex-row lg:items-center lg:justify-between lg:gap-0">
         <div className="flex items-center gap-4"><h2 className="font-serif font-light text-sdm-display-sm" style={{ color: 'var(--navy-dark)' }}>Blog</h2><Guardado visible={guardado} /></div>
-        <button className="btn-green" onClick={() => setEditing({ titulo: '', slug: '', resumen: '', contenido: '', autor_nombre: 'Equipo SDM Capital', categoria: 'Mercado', publicado: false, destacado: false })}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nuevo artículo</button>
+        <button className="btn-green" onClick={() => abrir({ titulo: '', slug: '', resumen: '', contenido: '', autor_nombre: 'Equipo SDM Capital', categoria: 'Mercado', publicado: false, destacado: false })}><Plus aria-hidden="true" size={15} strokeWidth={2} /> Nuevo artículo</button>
       </div>
 
+      {/* LA `key` REMONTA EL FORMULARIO AL CAMBIAR DE ARTÍCULO. El editor toma su
+          texto solo al montarse: sin remontar, pasar de un artículo a otro dejaba
+          en pantalla el del primero, y al escribir ahí se guardaba en el segundo. */}
       {editing && (
-        <div className="bg-white border border-[var(--border)] p-8 mb-10 rounded-sm">
+        <div key={clave} className="bg-white border border-[var(--border)] p-8 mb-10 rounded-sm">
           <h3 className="font-serif font-light mb-6 text-sdm-2xl" style={{ color: 'var(--navy-dark)' }}>{editing.id ? 'Editar artículo' : 'Nuevo artículo'}</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <Field label="Título"><Inp value={editing.titulo || ''} onChange={v => setEditing(p => ({ ...p, titulo: v, slug: p?.id ? p.slug : makeSlug(v) }))} /></Field>
@@ -64,7 +69,7 @@ export default function Blog() {
           <div className="mb-6">
             <FieldGroup label="Imagen de portada">
               <ImageUploader currentUrl={editing.imagen_portada} folder="blog"
-                onUploaded={url => setEditing(p => ({ ...p, imagen_portada: url }))} />
+                onUploaded={url => recibirSubida('La imagen de portada que se estaba subiendo.', p => ({ ...p, imagen_portada: url }))} />
             </FieldGroup>
           </div>
           <div className="mb-4">
@@ -76,7 +81,7 @@ export default function Blog() {
             <FieldGroup label="Contenido completo">
               <RichTextEditor
                 value={editing.contenido || ''}
-                onChange={v => setEditing(p => ({ ...p, contenido: v }))}
+                onChange={v => { if (sigueAbierto()) setEditing(p => ({ ...p, contenido: v })) }}
               />
             </FieldGroup>
           </div>
@@ -87,7 +92,7 @@ export default function Blog() {
           </div>
           <div className="flex gap-3">
             <SaveBtn onClick={save} loading={saving} />
-            <button onClick={() => setEditing(null)} className="btn-primary" style={{ background: 'var(--muted)' }}>Cancelar</button>
+            <button onClick={cerrar} className="btn-primary" style={{ background: 'var(--muted)' }}>Cancelar</button>
           </div>
         </div>
       )}
@@ -106,7 +111,7 @@ export default function Blog() {
                 <td className="order-3 text-sdm-sm lg:table-cell lg:py-4 lg:pr-6" style={{ color: 'var(--muted)' }}>{p.categoria}</td>
                 <td className="order-4 text-sdm-sm lg:table-cell lg:py-4 lg:pr-6" style={{ color: 'var(--muted)' }}><span className="lg:hidden" aria-hidden> · </span>{p.autor_nombre}</td>
                 <td className="block w-full order-2 lg:table-cell lg:w-auto lg:py-4 lg:pr-6"><Badge label={p.publicado ? 'Publicado' : 'Borrador'} color={p.publicado ? 'var(--green)' : 'var(--muted)'} /></td>
-                <td className="block w-full order-5 mt-3 pt-3 border-t border-[var(--border)] lg:table-cell lg:w-auto lg:mt-0 lg:pt-0 lg:border-t-0 lg:py-4"><div className="flex justify-end gap-6 lg:justify-start lg:gap-3"><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => setEditing(p)} style={{ color: 'var(--navy)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit', fontWeight: 500 }}>Editar</button><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => del(p.id)} style={{ color: 'var(--error)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit' }}>Eliminar</button></div></td>
+                <td className="block w-full order-5 mt-3 pt-3 border-t border-[var(--border)] lg:table-cell lg:w-auto lg:mt-0 lg:pt-0 lg:border-t-0 lg:py-4"><div className="flex justify-end gap-6 lg:justify-start lg:gap-3"><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => abrir(p)} style={{ color: 'var(--navy)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit', fontWeight: 500 }}>Editar</button><button className="text-sdm-sm min-h-[44px] px-2 lg:min-h-0 lg:px-0" onClick={() => del(p.id)} style={{ color: 'var(--error)', cursor: 'pointer', background: 'none', border: 'none', fontFamily: 'inherit' }}>Eliminar</button></div></td>
               </tr>
             ))}
             {posts.length === 0 && <tr className="block lg:table-row"><td colSpan={5} className="block py-12 text-center text-sdm-base lg:table-cell" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Todavía no hay artículos.</td></tr>}
