@@ -10,8 +10,24 @@ const ESPERA_GOOGLE = 10000
 
 declare global { interface Window { google: typeof google } }
 
+// Las sugerencias se limitan al país de la ficha, de a uno. Con una lista fija no
+// alcanza: Google aplica solo los cinco primeros de `componentRestrictions` y
+// descarta el resto sin error. Un país que no esté acá, o mal escrito, deja las
+// sugerencias sin restricción.
+const PAISES: Record<string, string> = {
+  chile: 'cl', paraguay: 'py', argentina: 'ar', uruguay: 'uy', bolivia: 'bo', peru: 'pe', brasil: 'br', brazil: 'br',
+  colombia: 'co', ecuador: 'ec', venezuela: 've', mexico: 'mx', panama: 'pa', 'costa rica': 'cr',
+  'republica dominicana': 'do', 'estados unidos': 'us', eeuu: 'us', usa: 'us', 'united states': 'us', canada: 'ca',
+  espana: 'es', spain: 'es', portugal: 'pt', francia: 'fr', italia: 'it', alemania: 'de', 'reino unido': 'gb',
+}
+
+const codigoPais = (pais: string) =>
+  PAISES[pais.normalize('NFD').replace(/[\u0300-\u036f.]/g, '').trim().toLowerCase()] ?? null
+
 interface MapPickerProps {
   address: string
+  /** País de la ficha, tal como está escrito. Limita las sugerencias. */
+  pais: string
   lat?: number | null
   lng?: number | null
   /** Ubicación confirmada. Con el campo vaciado llega `''` y las coordenadas en `null`. */
@@ -28,7 +44,7 @@ type Estado =
   | { fase: 'propuesta'; lat: number; lng: number; ubicado: string; aproximada: boolean }
   | { fase: 'a_mano'; sinResultado: boolean }
 
-export default function MapPicker({ address, lat, lng, onUpdate, onPendiente }: MapPickerProps) {
+export default function MapPicker({ address, pais, lat, lng, onUpdate, onPendiente }: MapPickerProps) {
   const inputRef  = useRef<HTMLInputElement>(null)
   const mapRef    = useRef<HTMLDivElement>(null)
   const mapObj    = useRef<google.maps.Map | null>(null)
@@ -181,7 +197,6 @@ export default function MapPicker({ address, lat, lng, onUpdate, onPendiente }: 
   useEffect(() => {
     if (!loaded || !inputRef.current) return
     const ac = new window.google.maps.places.Autocomplete(inputRef.current, {
-      componentRestrictions: { country: ['cl', 'us', 'es', 'uy', 'do', 'ar'] },
       fields: ['formatted_address', 'geometry'],
     })
     autocomplete.current = ac
@@ -202,6 +217,12 @@ export default function MapPicker({ address, lat, lng, onUpdate, onPendiente }: 
       }
     })
   }, [loaded, confirmar])
+
+  // Va después del efecto que crea el autocomplete: en el mismo render, ya existe.
+  const codigo = codigoPais(pais)
+  useEffect(() => {
+    autocomplete.current?.setComponentRestrictions(codigo ? { country: codigo } : null)
+  }, [loaded, codigo])
 
   // Init map when showMap becomes true
   useEffect(() => {

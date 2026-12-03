@@ -1229,6 +1229,7 @@ export default function Propiedades({ onIrAContenido }: { onIrAContenido?: () =>
             <div className="text-sdm-xs tracking-sdm-wide" style={{ fontWeight: 600, textTransform: 'uppercase', color: 'var(--navy-dark)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}><MapPin size={14} strokeWidth={2} />Ubicación en mapa</div>
             <MapPicker
               address={editing.map_address || ''}
+              pais={editing.pais || 'Chile'}
               lat={editing.map_lat}
               lng={editing.map_lng}
               // `null` y no `undefined`: lo borrado tiene que viajar en el UPDATE.
