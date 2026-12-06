@@ -281,8 +281,8 @@ equivocada, la sesión tiene que **detenerse y pedirlo**, no rodearlo borrando
 cachés ni exportando un token.
 
 > **Dos veces, con la misma cuenta.** El **2026-08-11** un deploy falló porque la
-> CLI había quedado en `beocert36@gmail.com`. El **2026-09-09** volvió a pasar:
-> `npx wrangler whoami` devolvió `beocert36@gmail.com` con el account id
+> CLI había quedado en `[correo redactado]`. El **2026-09-09** volvió a pasar:
+> `npx wrangler whoami` devolvió `[correo redactado]` con el account id
 > `4c50093eb31e02f3fa6d4b0505f3b2a5`, en vez de `vurrutia@sdmcapital.cl` con
 > `184d514a05e9b756bd0a448ed96c6d38`. Esa vez se detectó **antes** de desplegar,
 > porque la verificación se corrió primero.
